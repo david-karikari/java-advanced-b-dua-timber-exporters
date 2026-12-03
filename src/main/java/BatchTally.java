@@ -15,10 +15,14 @@ public class BatchTally {
     static final int RECORDS_PER_FILE = 60;
     static final Path DATA = Paths.get("data");
 
-    // Shared tallies. These are final, so they are safe to share... right?
+    // Merged tallies. Only the thread that calls tally() writes them, after every task has finished.
     final Map<String, Long> totals = new HashMap<>();   // kilograms loaded per vessel
     long overweightContainers = 0;                                   // containers over their legal limit
     final List<String> warnings = new ArrayList<>();     // one flag per overweight container
+
+    // One file's tally. Each task builds its own, so no task shares mutable state with another.
+    record FileTally(Map<String, Long> totals, long overweightContainers, List<String> warnings) {
+    }
 
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
@@ -34,8 +38,11 @@ public class BatchTally {
         }
     }
 
-    // Read one log file and add its records to the shared tallies.
-    void processFile(Path f) {
+    // Read one log file into its own tally, using only local variables.
+    FileTally processFile(Path f) {
+        Map<String, Long> fileTotals = new HashMap<>();
+        long fileOverweight = 0;
+        List<String> fileWarnings = new ArrayList<>();
         try (BufferedReader r = openLog(f)) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -45,22 +52,30 @@ public class BatchTally {
                 String type = p[2];
                 long value = Long.parseLong(p[3]);
                 if (type.equals("DOMESTIC")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value);
+                    fileTotals.put(key, fileTotals.getOrDefault(key, 0L) + value);
                     if (value > 28000) {
-                        overweightContainers = overweightContainers + 1;
-                        addWarning("Overweight: " + id + " on " + key + ", " + value + " kg (domestic limit 28000)");
+                        fileOverweight = fileOverweight + 1;
+                        fileWarnings.add("Overweight: " + id + " on " + key + ", " + value + " kg (domestic limit 28000)");
                     }
                 } else if (type.equals("EXPORT")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value);
+                    fileTotals.put(key, fileTotals.getOrDefault(key, 0L) + value);
                     if (value > 26000) {
-                        overweightContainers = overweightContainers + 1;
-                        addWarning("Overweight: " + id + " on " + key + ", " + value + " kg (export limit 26000)");
+                        fileOverweight = fileOverweight + 1;
+                        fileWarnings.add("Overweight: " + id + " on " + key + ", " + value + " kg (export limit 26000)");
                     }
                 }
             }
         } catch (IOException e) {
             System.out.println("could not read " + f + ": " + e.getMessage());
         }
+        return new FileTally(fileTotals, fileOverweight, fileWarnings);
+    }
+
+    // Add one file's tally to the merged tallies. Called only by the thread running tally().
+    void merge(FileTally fileTally) {
+        fileTally.totals().forEach((vessel, kg) -> totals.merge(vessel, kg, Long::sum));
+        overweightContainers = overweightContainers + fileTally.overweightContainers();
+        fileTally.warnings().forEach(this::addWarning);
     }
 
     void addWarning(String msg) {
@@ -73,10 +88,13 @@ public class BatchTally {
 
     long tally(int threads) throws Exception {
         totals.clear(); overweightContainers = 0; warnings.clear();
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : listData()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(1, TimeUnit.MINUTES);
+        List<Callable<FileTally>> tasks = new ArrayList<>();
+        for (Path f : listData()) tasks.add(() -> processFile(f));
+        List<Future<FileTally>> results;
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            results = pool.invokeAll(tasks);
+        }
+        for (Future<FileTally> result : results) merge(result.get());
         long grand = 0;
         for (long v : totals.values()) grand += v;
         return grand;
