@@ -1,5 +1,8 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tally;
 
+import com.amalitech.duatimber.model.ManifestException;
+import com.amalitech.duatimber.model.ManifestRecord;
+import com.amalitech.duatimber.model.ManifestTally;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
@@ -15,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Reads manifest files from disk. Safe to share between threads: each call reads into its own
  * local state, and the reader counters are atomic.
  */
-final class ManifestReader implements ManifestSource {
+public final class ManifestReader implements ManifestSource {
 
     private final AtomicInteger readersOpened = new AtomicInteger();
     private final AtomicInteger readersClosed = new AtomicInteger();
@@ -29,11 +32,11 @@ final class ManifestReader implements ManifestSource {
         }
     }
 
-    int readersOpened() {
+    public int readersOpened() {
         return readersOpened.get();
     }
 
-    int readersClosed() {
+    public int readersClosed() {
         return readersClosed.get();
     }
 

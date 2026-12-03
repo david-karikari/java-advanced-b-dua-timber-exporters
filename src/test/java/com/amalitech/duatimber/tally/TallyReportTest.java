@@ -1,7 +1,8 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tally;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.amalitech.duatimber.model.ManifestTally;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;

@@ -1,4 +1,4 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.model;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;

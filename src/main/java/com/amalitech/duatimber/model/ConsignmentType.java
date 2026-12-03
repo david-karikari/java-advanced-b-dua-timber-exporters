@@ -1,4 +1,4 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.model;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
  * live: adding a type (for example transhipment) means adding one constant here, and the
  * constructor makes its limit and label mandatory.
  */
-enum ConsignmentType {
+public enum ConsignmentType {
     DOMESTIC(28_000, "domestic"),
     EXPORT(26_000, "export");
 

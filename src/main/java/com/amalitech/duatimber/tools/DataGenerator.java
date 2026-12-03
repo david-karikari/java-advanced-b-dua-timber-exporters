@@ -1,5 +1,7 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tools;
 
+import com.amalitech.duatimber.model.ConsignmentType;
+import com.amalitech.duatimber.model.ManifestRecord;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -12,7 +14,7 @@ import java.util.Set;
  * Writes the sample manifests and their known correct answer ({@code EXPECTED.txt}). The fixed
  * seed makes the data identical on every run, so the stress harness has a reliable answer.
  */
-final class DataGenerator {
+public final class DataGenerator {
 
     private static final int FILES = 150;
     private static final int RECORDS_PER_FILE = 60;
@@ -24,11 +26,11 @@ final class DataGenerator {
 
     private final Path dataFolder;
 
-    DataGenerator(Path dataFolder) {
+    public DataGenerator(Path dataFolder) {
         this.dataFolder = dataFolder;
     }
 
-    void generate() throws IOException {
+    public void generate() throws IOException {
         Files.createDirectories(dataFolder);
         deleteManifests();
         Random random = new Random(SEED);

@@ -1,5 +1,7 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tally;
 
+import com.amalitech.duatimber.model.ManifestException;
+import com.amalitech.duatimber.model.ManifestTally;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -19,7 +21,7 @@ import java.util.concurrent.Future;
  * finished, the results are merged on the calling thread in file order, so the outcome does not
  * depend on which task finished first. If any manifest fails, the whole tally fails.
  */
-final class BatchTallier {
+public final class BatchTallier {
 
     private static final String MANIFEST_PATTERN = "*.log";
 
@@ -33,7 +35,7 @@ final class BatchTallier {
     private final ManifestSource source;
     private final int threads;
 
-    BatchTallier(ManifestSource source, int threads) {
+    public BatchTallier(ManifestSource source, int threads) {
         if (threads < 1) {
             throw new IllegalArgumentException("threads must be at least 1, but was " + threads);
         }
@@ -41,7 +43,7 @@ final class BatchTallier {
         this.threads = threads;
     }
 
-    ManifestTally tally(Path folder) throws IOException, InterruptedException {
+    public ManifestTally tally(Path folder) throws IOException, InterruptedException {
         List<Path> manifests = listManifests(folder);
         List<Future<ManifestTally>> results = readAll(manifests);
         ManifestTally total = ManifestTally.EMPTY;

@@ -1,10 +1,14 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tools;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.amalitech.duatimber.ConsoleCapture;
+import com.amalitech.duatimber.model.ManifestTally;
+import com.amalitech.duatimber.tally.BatchTallier;
+import com.amalitech.duatimber.tally.ManifestReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

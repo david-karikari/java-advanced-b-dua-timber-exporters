@@ -1,4 +1,4 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tally;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.amalitech.duatimber.model.ManifestException;
+import com.amalitech.duatimber.model.ManifestTally;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,10 +1,10 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.model;
 
 /**
  * One line of a manifest: {@code vessel,container,TYPE,weightKg}. Converts between the line and
  * its parts, so the line format is defined in one place.
  */
-record ManifestRecord(String vessel, String container, ConsignmentType type, long weightKg) {
+public record ManifestRecord(String vessel, String container, ConsignmentType type, long weightKg) {
 
     private static final String SEPARATOR = ",";
     private static final int FIELD_COUNT = 4;
@@ -15,7 +15,7 @@ record ManifestRecord(String vessel, String container, ConsignmentType type, lon
      * @throws IllegalArgumentException if the line does not have exactly four fields, the type is
      *     unknown, or the weight is not a whole number
      */
-    static ManifestRecord parse(String line) {
+    public static ManifestRecord parse(String line) {
         String[] fields = line.split(SEPARATOR);
         if (fields.length != FIELD_COUNT) {
             throw new IllegalArgumentException("expected " + FIELD_COUNT
@@ -25,15 +25,15 @@ record ManifestRecord(String vessel, String container, ConsignmentType type, lon
                 parseWeight(fields[3]));
     }
 
-    String toLine() {
+    public String toLine() {
         return String.join(SEPARATOR, vessel, container, type.name(), Long.toString(weightKg));
     }
 
-    boolean isOverweight() {
+    public boolean isOverweight() {
         return type.isOverweight(weightKg);
     }
 
-    String overweightFlag() {
+    public String overweightFlag() {
         return "Overweight: " + container + " on " + vessel + ", " + weightKg + " kg ("
                 + type.limitDescription() + ")";
     }

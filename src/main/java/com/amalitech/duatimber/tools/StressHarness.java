@@ -1,5 +1,10 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.tools;
 
+import com.amalitech.duatimber.model.CauseChain;
+import com.amalitech.duatimber.model.ManifestException;
+import com.amalitech.duatimber.model.ManifestTally;
+import com.amalitech.duatimber.tally.BatchTallier;
+import com.amalitech.duatimber.tally.ManifestReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,18 +15,18 @@ import java.nio.file.Path;
  * is also counted as having a crashed worker. If any run failed, the first failure and its causes
  * are printed after the summary.
  */
-final class StressHarness {
+public final class StressHarness {
 
     private static final int MAX_RUNS_SHOWN = 10;
     private static final String CRASH_SUFFIX = ", a worker thread crashed";
 
     private final Path dataFolder;
 
-    StressHarness(Path dataFolder) {
+    public StressHarness(Path dataFolder) {
         this.dataFolder = dataFolder;
     }
 
-    void run(int runs, int threads) throws IOException, InterruptedException {
+    public void run(int runs, int threads) throws IOException, InterruptedException {
         Expected expected = Expected.readFrom(dataFolder.resolve(DataGenerator.EXPECTED_FILE));
         ManifestReader reader = new ManifestReader();
         BatchTallier tallier = new BatchTallier(reader, threads);
