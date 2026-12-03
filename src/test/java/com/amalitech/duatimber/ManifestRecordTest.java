@@ -56,6 +56,17 @@ class ManifestRecordTest {
         assertFalse(ManifestRecord.parse("VESSEL_007,DUA007-05,DOMESTIC,27000").isOverweight());
     }
 
+    /**
+     * {@code String.split} drops trailing empty strings, so trailing commas are accepted, exactly
+     * as in the original. Whether they should be rejected is an open question for operations
+     * (DESIGN_DECISIONS.md).
+     */
+    @ParameterizedTest(name = "\"{0}\" is accepted")
+    @ValueSource(strings = {EXPORT_LINE + ",", EXPORT_LINE + ",,,"})
+    void trailingEmptyFieldsAreIgnoredAsInTheOriginal(String line) {
+        assertEquals(ManifestRecord.parse(EXPORT_LINE), ManifestRecord.parse(line));
+    }
+
     @ParameterizedTest(name = "\"{0}\" is rejected")
     @ValueSource(strings = {
         "",
