@@ -22,7 +22,10 @@ class StressHarnessTest {
     private static final String MANIFEST = String.join("\n",
             "VESSEL_001,DUA001-01,EXPORT,20000",
             "VESSEL_001,DUA001-02,EXPORT,27000") + "\n";
+    private static final String MANIFEST_FILE = "VESSEL_001_manifest.log";
     private static final String CORRECT_EXPECTATION = "47000,1,1";
+    private static final String HEAVY_IS_NOT_A_WEIGHT =
+            "weight \"heavy\" is not a whole number of kilograms";
     private static final int RUNS = 3;
     private static final int THREADS = 2;
 
@@ -55,8 +58,9 @@ class StressHarnessTest {
     }
 
     @Test
-    void failedTallyCountsAsWrongAndCrashed(@TempDir Path folder) throws Exception {
+    void failedTallyCountsAsWrongAndCrashedAndSaysWhy(@TempDir Path folder) throws Exception {
         writeData(folder, "VESSEL_001,DUA001-01,EXPORT,heavy\n", CORRECT_EXPECTATION);
+        Path manifest = folder.resolve(MANIFEST_FILE);
 
         List<String> output = stress(folder, 1);
 
@@ -64,7 +68,26 @@ class StressHarnessTest {
                 "run 0: grand 0 (expected 47000), overweight containers 0 (expected 1),"
                         + " overweight flags 0 (expected 1), a worker thread crashed",
                 "--- 1 runs on 2 threads: 1 wrong, 1 with a crashed worker, 0 correct",
-                "--- log readers opened: 1, closed: 1"), output);
+                "--- log readers opened: 1, closed: 1",
+                "--- first failure, run 0: Could not tally manifest " + manifest,
+                "  caused by ManifestException: Invalid record at line 1 of " + manifest + ": "
+                        + HEAVY_IS_NOT_A_WEIGHT,
+                "  caused by IllegalArgumentException: " + HEAVY_IS_NOT_A_WEIGHT,
+                "  caused by NumberFormatException: For input string: \"heavy\""), output);
+    }
+
+    @Test
+    void onlyTheFirstFailureIsExplained(@TempDir Path folder) throws Exception {
+        writeData(folder, "VESSEL_001,DUA001-01,EXPORT,heavy\n", CORRECT_EXPECTATION);
+
+        List<String> output = stress(folder, 3);
+
+        assertAll(
+                () -> assertEquals(1, output.stream()
+                        .filter(line -> line.startsWith("--- first failure")).count()),
+                () -> assertTrue(output.contains("--- first failure, run 0: "
+                        + "Could not tally manifest " + folder.resolve(MANIFEST_FILE)),
+                        String.join("\n", output)));
     }
 
     @Test
@@ -88,7 +111,7 @@ class StressHarnessTest {
 
     private static void writeData(Path folder, String manifest, String expectation)
             throws IOException {
-        Files.writeString(folder.resolve("VESSEL_001_manifest.log"), manifest);
+        Files.writeString(folder.resolve(MANIFEST_FILE), manifest);
         Files.writeString(folder.resolve("EXPECTED.txt"), expectation + "\n");
     }
 }

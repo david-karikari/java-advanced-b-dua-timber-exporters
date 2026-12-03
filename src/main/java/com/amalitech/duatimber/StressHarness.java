@@ -3,12 +3,12 @@ package com.amalitech.duatimber;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 
 /**
  * Runs the tally many times and compares each result with the known correct answer in
  * {@code EXPECTED.txt}. A run is wrong if any figure differs or if the tally failed; a failed run
- * is also counted as having a crashed worker.
+ * is also counted as having a crashed worker. If any run failed, the first failure and its causes
+ * are printed after the summary.
  */
 final class StressHarness {
 
@@ -27,17 +27,19 @@ final class StressHarness {
         BatchTallier tallier = new BatchTallier(reader, threads);
         int wrong = 0;
         int crashed = 0;
+        RunOutcome firstFailure = null;
         for (int run = 0; run < runs; run++) {
-            Optional<ManifestTally> result = tallyOnce(tallier);
-            ManifestTally tally = result.orElse(ManifestTally.EMPTY);
-            boolean failed = result.isEmpty();
-            if (failed) {
+            RunOutcome outcome = tallyOnce(tallier, run);
+            if (outcome.failed()) {
                 crashed++;
+                if (firstFailure == null) {
+                    firstFailure = outcome;
+                }
             }
-            if (failed || !expected.matches(tally)) {
+            if (outcome.failed() || !expected.matches(outcome.tally())) {
                 if (wrong < MAX_RUNS_SHOWN) {
-                    String description = describeRun(run, tally, expected);
-                    System.out.println(failed ? description + CRASH_SUFFIX : description);
+                    String description = describeRun(run, outcome.tally(), expected);
+                    System.out.println(outcome.failed() ? description + CRASH_SUFFIX : description);
                 }
                 wrong++;
             }
@@ -46,15 +48,25 @@ final class StressHarness {
                 + crashed + " with a crashed worker, " + (runs - wrong) + " correct");
         System.out.println("--- log readers opened: " + reader.readersOpened()
                 + ", closed: " + reader.readersClosed());
+        if (firstFailure != null) {
+            printFailure(firstFailure);
+        }
     }
 
-    private Optional<ManifestTally> tallyOnce(BatchTallier tallier)
+    private RunOutcome tallyOnce(BatchTallier tallier, int run)
             throws IOException, InterruptedException {
         try {
-            return Optional.of(tallier.tally(dataFolder));
+            return new RunOutcome(run, tallier.tally(dataFolder), null);
         } catch (ManifestException failure) {
-            return Optional.empty();
+            return new RunOutcome(run, ManifestTally.EMPTY, failure);
         }
+    }
+
+    /** Prints why a run failed: its message, then one line per cause, without stack frames. */
+    private static void printFailure(RunOutcome outcome) {
+        System.out.println("--- first failure, run " + outcome.run() + ": "
+                + outcome.failure().getMessage());
+        CauseChain.print(outcome.failure().getCause(), System.out);
     }
 
     private static String describeRun(int run, ManifestTally tally, Expected expected) {
@@ -64,6 +76,14 @@ final class StressHarness {
                 + " (expected " + expected.overweightContainers() + "), overweight flags "
                 + tally.overweightFlags().size()
                 + " (expected " + expected.overweightFlags() + ")";
+    }
+
+    /** One run's result: its tally, or the failure that stopped it (then the tally is empty). */
+    private record RunOutcome(int run, ManifestTally tally, ManifestException failure) {
+
+        boolean failed() {
+            return failure != null;
+        }
     }
 
     private record Expected(long grandTotalKg, long overweightContainers, int overweightFlags) {
