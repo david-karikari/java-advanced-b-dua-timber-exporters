@@ -122,6 +122,14 @@ class BatchTallierMergeTest {
         assertThrows(IOException.class, () -> tallier.tally(folder.resolve("no-such-folder")));
     }
 
+    @Test
+    void fewerThanOneThreadIsRejected() {
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> new BatchTallier(manifest -> ManifestTally.EMPTY, 0));
+
+        assertEquals("threads must be at least 1, but was 0", failure.getMessage());
+    }
+
     private static ManifestTally tallyNaming(String manifestName) {
         return new ManifestTally(Map.of(manifestName, 1L), 1,
                 List.of("flag from " + manifestName));

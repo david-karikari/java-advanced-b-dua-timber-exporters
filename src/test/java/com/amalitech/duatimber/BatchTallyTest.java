@@ -2,7 +2,6 @@ package com.amalitech.duatimber;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -10,6 +9,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** The command line: which command runs, what it prints, and the exit code it returns. */
 class BatchTallyTest {
@@ -17,6 +18,9 @@ class BatchTallyTest {
     private static final Path SAMPLE_DATA = Path.of("data");
     private static final int SUCCESS = 0;
     private static final int FAILURE = 1;
+    private static final int USAGE_ERROR = 2;
+    private static final String HEAVY_IS_NOT_A_WEIGHT =
+            "weight \"heavy\" is not a whole number of kilograms";
     private static final List<String> SAMPLE_REPORT = List.of(
             "150 vessels loaded, 191802923 kg in total.",
             "251 containers over their legal limit, for example:",
@@ -58,9 +62,9 @@ class BatchTallyTest {
     }
 
     @Test
-    void failedReportPrintsNothingToOutAndFailsWithTheReason(@TempDir Path folder)
+    void failedReportPrintsNothingToOutAndEveryCauseWithoutStackFrames(@TempDir Path folder)
             throws Exception {
-        Files.writeString(folder.resolve("VESSEL_001_manifest.log"),
+        Path manifest = Files.writeString(folder.resolve("VESSEL_001_manifest.log"),
                 "VESSEL_001,DUA001-01,EXPORT,heavy\n");
 
         try (ConsoleCapture console = new ConsoleCapture()) {
@@ -69,9 +73,62 @@ class BatchTallyTest {
             assertAll(
                     () -> assertEquals(FAILURE, exitCode),
                     () -> assertEquals("", console.out(), "no partial report"),
-                    () -> assertTrue(console.err().startsWith(
-                            "Tally failed: Could not tally manifest "), console.err()),
-                    () -> assertTrue(console.err().contains("weight \"heavy\""), console.err()));
+                    () -> assertEquals(List.of(
+                            "Tally failed: Could not tally manifest " + manifest,
+                            "  caused by ManifestException: Invalid record at line 1 of "
+                                    + manifest + ": " + HEAVY_IS_NOT_A_WEIGHT,
+                            "  caused by IllegalArgumentException: " + HEAVY_IS_NOT_A_WEIGHT,
+                            "  caused by NumberFormatException: For input string: \"heavy\""),
+                            console.err().lines().toList()));
+        }
+    }
+
+    @Test
+    void missingDataFolderFailsNamingItWithoutStackFrames(@TempDir Path parent)
+            throws Exception {
+        Path missing = parent.resolve("data");
+
+        try (ConsoleCapture console = new ConsoleCapture()) {
+            int exitCode = BatchTally.run(new String[] {"run"}, missing);
+
+            assertAll(
+                    () -> assertEquals(FAILURE, exitCode),
+                    () -> assertEquals(List.of(
+                            "Tally failed: file or folder not found: " + missing,
+                            "  caused by NoSuchFileException: " + missing),
+                            console.err().lines().toList()));
+        }
+    }
+
+    @Test
+    void stressWithoutExpectedAnswerFailsNamingTheFile(@TempDir Path folder) throws Exception {
+        Path expected = folder.resolve("EXPECTED.txt");
+
+        try (ConsoleCapture console = new ConsoleCapture()) {
+            int exitCode = BatchTally.run(new String[] {"stress", "1"}, folder);
+
+            assertAll(
+                    () -> assertEquals(FAILURE, exitCode),
+                    () -> assertEquals(List.of(
+                            "Stress test failed: file or folder not found: " + expected,
+                            "  caused by NoSuchFileException: " + expected),
+                            console.err().lines().toList()));
+        }
+    }
+
+    @Test
+    void generateIntoAFileInsteadOfAFolderFails(@TempDir Path parent) throws Exception {
+        Path notAFolder = Files.writeString(parent.resolve("data"), "a file, not a folder");
+
+        try (ConsoleCapture console = new ConsoleCapture()) {
+            int exitCode = BatchTally.run(new String[] {"generate"}, notAFolder);
+
+            List<String> errors = console.err().lines().toList();
+            assertAll(
+                    () -> assertEquals(FAILURE, exitCode),
+                    () -> assertEquals("Generate failed: " + notAFolder, errors.get(0)),
+                    () -> assertEquals("  caused by FileAlreadyExistsException: " + notAFolder,
+                            errors.get(1)));
         }
     }
 
@@ -109,9 +166,28 @@ class BatchTallyTest {
         }
     }
 
-    @Test
-    void nonNumericStressArgumentIsRejectedBeforeAnyRun() {
-        assertThrows(NumberFormatException.class,
-                () -> BatchTally.run(new String[] {"stress", "many"}, SAMPLE_DATA));
+    @ParameterizedTest(name = "\"{0}\" is a usage error about {1}")
+    @CsvSource({
+        "stress many,     runs,    many",
+        "stress 0,        runs,    0",
+        "stress 5 -1,     threads, -1",
+        "stress 5 three,  threads, three",
+        "stress 5 0,      threads, 0",
+    })
+    void invalidStressArgumentIsAUsageErrorBeforeAnyRun(String commandLine, String argument,
+            String value) throws Exception {
+        try (ConsoleCapture console = new ConsoleCapture()) {
+            int exitCode = BatchTally.run(commandLine.split(" "), SAMPLE_DATA);
+
+            assertAll(
+                    () -> assertEquals(USAGE_ERROR, exitCode),
+                    () -> assertEquals("", console.out(), "nothing was run"),
+                    () -> assertEquals(List.of(
+                            "Invalid arguments: " + argument
+                                    + " must be a whole number of at least 1, but was \""
+                                    + value + "\".",
+                            "Usage: BatchTally [run | stress [runs] [threads] | generate]"),
+                            console.err().lines().toList()));
+        }
     }
 }

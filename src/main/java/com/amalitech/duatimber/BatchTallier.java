@@ -34,6 +34,9 @@ final class BatchTallier {
     private final int threads;
 
     BatchTallier(ManifestSource source, int threads) {
+        if (threads < 1) {
+            throw new IllegalArgumentException("threads must be at least 1, but was " + threads);
+        }
         this.source = source;
         this.threads = threads;
     }
