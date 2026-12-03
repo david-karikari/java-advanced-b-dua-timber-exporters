@@ -27,6 +27,7 @@ point to the AmaliTech Coding Standards, Java Edition.
 | 5 | Structure | **Package `com.amalitech.duatimber`, one small class per file** | Keeping a default-package launcher | §11.1, §12.1 |
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
 | 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | §9 |
+| 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | §12.5, testability of D5 |
 
 ## Architecture
 
@@ -37,7 +38,8 @@ flowchart LR
     CLI --> S["StressHarness"]
     CLI --> G["DataGenerator"]
     S --> T
-    T -- "one Callable per file<br/>(fixed pool, N threads)" --> M["ManifestReader"]
+    T -- "one Callable per file<br/>(fixed pool, N threads)" --> MS["ManifestSource (interface)"]
+    M["ManifestReader"] -. implements .-> MS
     M -- "parses lines into" --> MR["ManifestRecord"]
     MR -- "type rule from" --> CT["ConsignmentType (enum)"]
     M -- "returns one immutable" --> MT["ManifestTally"]
@@ -49,8 +51,9 @@ flowchart LR
 | Class | Single responsibility (§12.1) |
 |---|---|
 | `BatchTally` | Entry point. Dispatches `run`, `stress` and `generate`. Turns a failed tally into an error message and a non-zero exit code. |
-| `BatchTallier` | Runs one task per manifest on a fixed thread pool, waits for **every** result, merges them in file order, and propagates the first failure with its file as context. |
-| `ManifestReader` | Reads **one** manifest inside try-with-resources and returns that file's `ManifestTally`. Counts readers opened and closed (an instance, not static state; §8). |
+| `BatchTallier` | Runs one task per manifest on a fixed thread pool, waits for **every** result, merges them in file order, and propagates the first failure with its file as context. Depends only on `ManifestSource`. |
+| `ManifestSource` | An interface with a single method, `ManifestTally read(Path file)`: "turn one manifest into its tally". It is the abstraction `BatchTallier` depends on. |
+| `ManifestReader` | Implements `ManifestSource` for files on disk. Reads **one** manifest inside try-with-resources. Counts readers opened and closed (an instance, not static state; §8). |
 | `ManifestRecord` | An immutable `record` for one line (vessel, container, type, weight). Parses and validates the line, rejecting it with the file and line number if it is malformed. |
 | `ConsignmentType` | An `enum` holding each type's weight limit, label and overweight rule. **The only place the rules live.** |
 | `ManifestTally` | An immutable `record`: vessel totals, the overweight count, and overweight flags in order. Can be merged with another. |
@@ -218,6 +221,20 @@ results from before and after the fix can be compared line for line. The one cha
 longer sent to the uncaught-exception handler would be invisible, and the "after" evidence would
 overstate success.
 
+## SOLID principles (§12)
+
+The final structure (implementation step 6) is checked against each principle. Steps 3 to 5 fix the
+defects inside the original single class on purpose, so each fix's effect shows up separately in the
+stress evidence. The code is not expected to meet SOLID until step 6.
+
+| Principle | How the design meets it |
+|---|---|
+| **S**ingle responsibility | Each class has one reason to change: the weight rules (`ConsignmentType`), parsing a line (`ManifestRecord`), reading a file (`ManifestReader`), concurrency and merging (`BatchTallier`), report text (`TallyReport`), the stress harness and the data generator. The original single class had all of these. |
+| **O**pen-closed | `BatchTallier`, `ManifestReader`, `ManifestRecord` and `TallyReport` do not change when a consignment type is added. The one edit is a new `ConsignmentType` constant, which the compiler checks. A class per type would also need a registry to map `TRANSHIPMENT` to the class, and a forgotten registration would be caught only at runtime (decision 4). |
+| **L**iskov substitution | Composition over inheritance (§2.2): no class hierarchies. The only subclass, the reader that counts closes, overrides `close()` and calls `super.close()`, so it keeps `BufferedReader`'s contract. Every `ManifestSource` implementation must return a complete tally or throw. None may return partial results. |
+| **I**nterface segregation | `ManifestSource` has the single method its client needs. No class implements methods it does not use. |
+| **D**ependency inversion | `BatchTallier` (high-level policy: concurrency, completeness, merging) depends on the `ManifestSource` abstraction. `ManifestReader` (low-level detail: files and I/O) implements it, and is passed in by `BatchTally.main` through `BatchTallier`'s constructor. Tests pass in fake sources, for example one that fails on a chosen file, to prove failure propagation (D5) without broken files on disk. |
+
 ## 7. Testing approach
 
 - JUnit 5 tests run with Maven (`./mvnw test`). The Maven Wrapper is committed, so no local Maven
@@ -243,7 +260,7 @@ Fixes come before restructuring, so each fix's effect shows up on its own in the
    harness should show 0 wrong runs.
 5. **Fix D6 and decision 2:** propagate failures with context and a non-zero exit code, and update the
    harness's crash counting (decision 6).
-6. **Refactor:** split into the package classes above and introduce `ConsignmentType` (D8). The report,
+6. **Refactor:** split into the package classes above, introduce `ConsignmentType` (D8) and `ManifestSource` (DIP). The report,
    the tests and the stress output must stay identical.
 7. **Targeted tests and coverage:** boundaries, domestic overweight, malformed input, report text and
    merge order. Measure coverage.
