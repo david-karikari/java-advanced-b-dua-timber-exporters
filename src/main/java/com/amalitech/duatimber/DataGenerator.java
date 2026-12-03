@@ -57,29 +57,15 @@ final class DataGenerator {
         String vessel = vesselName(file);
         for (int line = 1; line <= RECORDS_PER_FILE; line++) {
             String container = String.format("DUA%03d-%02d", file, line);
-            boolean export = random.nextBoolean();
+            ConsignmentType type = random.nextBoolean()
+                    ? ConsignmentType.EXPORT
+                    : ConsignmentType.DOMESTIC;
             long weightKg = MIN_WEIGHT_KG + random.nextInt(WEIGHT_RANGE_KG);
-            GeneratedRecord generated = new GeneratedRecord(vessel, container, export, weightKg);
+            ManifestRecord generated = new ManifestRecord(vessel, container, type, weightKg);
             manifest.append(generated.toLine()).append('\n');
             expectations.add(generated);
         }
         return manifest.toString();
-    }
-
-    private record GeneratedRecord(String vessel, String container, boolean export, long weightKg) {
-
-        String toLine() {
-            return vessel + "," + container + (export ? ",EXPORT," : ",DOMESTIC,") + weightKg;
-        }
-
-        boolean isOverweight() {
-            return weightKg > (export ? 26000 : 28000);
-        }
-
-        String flag() {
-            return "Overweight: " + container + " on " + vessel + ", " + weightKg + " kg ("
-                    + (export ? "export limit 26000" : "domestic limit 28000") + ")";
-        }
     }
 
     private static final class Expectations {
@@ -88,11 +74,11 @@ final class DataGenerator {
         private long overweightContainers;
         private final Set<String> overweightFlags = new HashSet<>();
 
-        void add(GeneratedRecord generated) {
+        void add(ManifestRecord generated) {
             grandTotalKg += generated.weightKg();
             if (generated.isOverweight()) {
                 overweightContainers++;
-                overweightFlags.add(generated.flag());
+                overweightFlags.add(generated.overweightFlag());
             }
         }
 

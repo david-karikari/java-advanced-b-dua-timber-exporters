@@ -23,7 +23,7 @@ final class ManifestReader implements ManifestSource {
     @Override
     public ManifestTally read(Path manifest) {
         try (BufferedReader reader = open(manifest)) {
-            return tallyLines(reader);
+            return tallyLines(manifest, reader);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read manifest " + manifest, e);
         }
@@ -37,34 +37,32 @@ final class ManifestReader implements ManifestSource {
         return readersClosed.get();
     }
 
-    private ManifestTally tallyLines(BufferedReader reader) throws IOException {
+    private static ManifestTally tallyLines(Path manifest, BufferedReader reader)
+            throws IOException {
         Map<String, Long> vesselTotals = new LinkedHashMap<>();
         long overweight = 0;
         List<String> flags = new ArrayList<>();
+        int lineNumber = 0;
         String line;
         while ((line = reader.readLine()) != null) {
-            String[] fields = line.split(",");
-            String vessel = fields[0];
-            String container = fields[1];
-            String type = fields[2];
-            long weightKg = Long.parseLong(fields[3]);
-            if (type.equals("DOMESTIC")) {
-                vesselTotals.merge(vessel, weightKg, Long::sum);
-                if (weightKg > 28000) {
-                    overweight++;
-                    flags.add("Overweight: " + container + " on " + vessel + ", " + weightKg
-                            + " kg (domestic limit 28000)");
-                }
-            } else if (type.equals("EXPORT")) {
-                vesselTotals.merge(vessel, weightKg, Long::sum);
-                if (weightKg > 26000) {
-                    overweight++;
-                    flags.add("Overweight: " + container + " on " + vessel + ", " + weightKg
-                            + " kg (export limit 26000)");
-                }
+            lineNumber++;
+            ManifestRecord record = parse(manifest, line, lineNumber);
+            vesselTotals.merge(record.vessel(), record.weightKg(), Long::sum);
+            if (record.isOverweight()) {
+                overweight++;
+                flags.add(record.overweightFlag());
             }
         }
         return new ManifestTally(vesselTotals, overweight, flags);
+    }
+
+    private static ManifestRecord parse(Path manifest, String line, int lineNumber) {
+        try {
+            return ManifestRecord.parse(line);
+        } catch (IllegalArgumentException invalid) {
+            throw new ManifestException("Invalid record at line " + lineNumber + " of "
+                    + manifest + ": " + invalid.getMessage(), invalid);
+        }
     }
 
     private BufferedReader open(Path manifest) throws IOException {

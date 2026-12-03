@@ -69,8 +69,10 @@ class BatchTallierTest {
         assertAll(
                 () -> assertTrue(failure.getMessage().contains("VESSEL_002_manifest.log"),
                         "message names the failing file: " + failure.getMessage()),
-                () -> assertInstanceOf(NumberFormatException.class, failure.getCause(),
-                        "original parsing failure kept as the cause"));
+                () -> assertTrue(failure.getCause().getMessage().contains("line 1"),
+                        "cause names the failing line: " + failure.getCause().getMessage()),
+                () -> assertInstanceOf(NumberFormatException.class, rootCause(failure),
+                        "original parsing failure kept at the root of the cause chain"));
     }
 
     @Test
@@ -84,6 +86,14 @@ class BatchTallierTest {
 
         assertEquals(reader.readersOpened(), reader.readersClosed(),
                 "readers are closed even when a manifest fails");
+    }
+
+    private static Throwable rootCause(Throwable failure) {
+        Throwable cause = failure;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        return cause;
     }
 
     private static void writeManifest(Path folder, String fileName, String line)
