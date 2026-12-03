@@ -5,6 +5,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -21,6 +22,13 @@ import java.util.concurrent.Future;
 final class BatchTallier {
 
     private static final String MANIFEST_PATTERN = "*.log";
+
+    /**
+     * Manifest order: by file name, compared case-sensitively, so the report lists the same example
+     * flags on every operating system. ({@code Path}'s own ordering ignores case on Windows only.)
+     */
+    private static final Comparator<Path> BY_FILE_NAME =
+            Comparator.comparing(manifest -> manifest.getFileName().toString());
 
     private final ManifestSource source;
     private final int threads;
@@ -66,7 +74,7 @@ final class BatchTallier {
                 manifests.add(entry);
             }
         }
-        manifests.sort(null);
+        manifests.sort(BY_FILE_NAME);
         return manifests;
     }
 }

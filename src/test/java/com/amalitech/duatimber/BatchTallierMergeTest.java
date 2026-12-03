@@ -57,6 +57,18 @@ class BatchTallierMergeTest {
     }
 
     @Test
+    void manifestsAreMergedByFileNameComparedCaseSensitively(@TempDir Path folder)
+            throws Exception {
+        createFiles(folder, "a_manifest.log", "B_manifest.log");
+        ManifestSource namingSource = manifest -> tallyNaming(manifest.getFileName().toString());
+
+        ManifestTally tally = new BatchTallier(namingSource, THREADS).tally(folder);
+
+        assertEquals(List.of("flag from B_manifest.log", "flag from a_manifest.log"),
+                tally.overweightFlags(), "upper-case B sorts before lower-case a on every OS");
+    }
+
+    @Test
     void onlyLogFilesAreReadAndEachExactlyOnce(@TempDir Path folder) throws Exception {
         createFiles(folder, "VESSEL_002_manifest.log", "VESSEL_001_manifest.log",
                 "EXPECTED.txt", "notes.log.bak");
