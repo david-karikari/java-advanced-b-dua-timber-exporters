@@ -19,7 +19,8 @@ final class DataGenerator {
     private static final long SEED = 42;
     private static final int MIN_WEIGHT_KG = 16_000;
     private static final int WEIGHT_RANGE_KG = 10_600;
-    private static final String EXPECTED_FILE = "EXPECTED.txt";
+    /** The file, in the data folder, that holds the known correct answer. */
+    static final String EXPECTED_FILE = "EXPECTED.txt";
 
     private final Path dataFolder;
 

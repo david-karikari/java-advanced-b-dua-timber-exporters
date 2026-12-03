@@ -12,8 +12,8 @@ import java.util.Optional;
  */
 final class StressHarness {
 
-    private static final String EXPECTED_FILE = "EXPECTED.txt";
     private static final int MAX_RUNS_SHOWN = 10;
+    private static final String CRASH_SUFFIX = ", a worker thread crashed";
 
     private final Path dataFolder;
 
@@ -22,7 +22,7 @@ final class StressHarness {
     }
 
     void run(int runs, int threads) throws IOException, InterruptedException {
-        Expected expected = Expected.readFrom(dataFolder.resolve(EXPECTED_FILE));
+        Expected expected = Expected.readFrom(dataFolder.resolve(DataGenerator.EXPECTED_FILE));
         ManifestReader reader = new ManifestReader();
         BatchTallier tallier = new BatchTallier(reader, threads);
         int wrong = 0;
@@ -36,7 +36,8 @@ final class StressHarness {
             }
             if (failed || !expected.matches(tally)) {
                 if (wrong < MAX_RUNS_SHOWN) {
-                    System.out.println(describeRun(run, tally, expected, failed));
+                    String description = describeRun(run, tally, expected);
+                    System.out.println(failed ? description + CRASH_SUFFIX : description);
                 }
                 wrong++;
             }
@@ -56,15 +57,13 @@ final class StressHarness {
         }
     }
 
-    private static String describeRun(int run, ManifestTally tally, Expected expected,
-            boolean failed) {
+    private static String describeRun(int run, ManifestTally tally, Expected expected) {
         return "run " + run + ": grand " + tally.grandTotalKg()
                 + " (expected " + expected.grandTotalKg() + "), overweight containers "
                 + tally.overweightContainers()
                 + " (expected " + expected.overweightContainers() + "), overweight flags "
                 + tally.overweightFlags().size()
-                + " (expected " + expected.overweightFlags() + ")"
-                + (failed ? ", a worker thread crashed" : "");
+                + " (expected " + expected.overweightFlags() + ")";
     }
 
     private record Expected(long grandTotalKg, long overweightContainers, int overweightFlags) {
