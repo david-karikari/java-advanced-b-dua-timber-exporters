@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,6 +53,34 @@ class BatchTallyTest {
     }
 
     @Test
+    void malformedManifestFailsTheWholeTallyNamingTheFile(@TempDir Path folder) throws IOException {
+        writeManifest(folder, "VESSEL_001_manifest.log", "VESSEL_001,DUA001-01,EXPORT,20000");
+        writeManifest(folder, "VESSEL_002_manifest.log", "VESSEL_002,DUA002-01,EXPORT,not-a-number");
+
+        RuntimeException failure = assertThrows(RuntimeException.class,
+                () -> new BatchTally().tally(folder, CONCURRENT_THREADS));
+
+        assertAll(
+                () -> assertTrue(failure.getMessage().contains("VESSEL_002_manifest.log"),
+                        "message names the failing file: " + failure.getMessage()),
+                () -> assertInstanceOf(NumberFormatException.class, failure.getCause(),
+                        "original parsing failure kept as the cause"));
+    }
+
+    @Test
+    void failedTallyStillClosesEveryReader(@TempDir Path folder) throws IOException {
+        writeManifest(folder, "VESSEL_001_manifest.log", "VESSEL_001,DUA001-01,EXPORT,20000");
+        writeManifest(folder, "VESSEL_002_manifest.log", "VESSEL_002,DUA002-01,EXPORT,not-a-number");
+        BatchTally.READERS_OPENED.set(0);
+        BatchTally.READERS_CLOSED.set(0);
+
+        assertThrows(Exception.class, () -> new BatchTally().tally(folder, CONCURRENT_THREADS));
+
+        assertEquals(BatchTally.READERS_OPENED.get(), BatchTally.READERS_CLOSED.get(),
+                "readers are closed even when a manifest fails");
+    }
+
+    @Test
     void unreadableManifestFailsWithFileNameAndCause(@TempDir Path folder) {
         Path missingManifest = folder.resolve("VESSEL_999_manifest.log");
 
@@ -63,5 +92,9 @@ class BatchTallyTest {
                         "message names the file: " + failure.getMessage()),
                 () -> assertInstanceOf(IOException.class, failure.getCause(),
                         "original IOException kept as the cause"));
+    }
+
+    private static void writeManifest(Path folder, String fileName, String line) throws IOException {
+        Files.writeString(folder.resolve(fileName), line + "\n");
     }
 }

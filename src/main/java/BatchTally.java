@@ -34,7 +34,7 @@ public class BatchTally {
             case "generate" -> generate();
             case "stress" -> stress(args.length > 1 ? Integer.parseInt(args[1]) : 200,
                                     args.length > 2 ? Integer.parseInt(args[2]) : 16);
-            default -> new BatchTally().runOnce();
+            default -> runReport();
         }
     }
 
@@ -66,7 +66,7 @@ public class BatchTally {
                 }
             }
         } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
+            throw new UncheckedIOException("Could not read manifest " + f, e);
         }
         return new FileTally(fileTotals, fileOverweight, fileWarnings);
     }
@@ -86,18 +86,49 @@ public class BatchTally {
         if (!seen) warnings.add(msg);
     }
 
-    long tally(int threads) throws Exception {
+    long tally(int threads) throws IOException, InterruptedException {
+        return tally(DATA, threads);
+    }
+
+    long tally(Path folder, int threads) throws IOException, InterruptedException {
         totals.clear(); overweightContainers = 0; warnings.clear();
+        List<Path> files = listData(folder);
         List<Callable<FileTally>> tasks = new ArrayList<>();
-        for (Path f : listData()) tasks.add(() -> processFile(f));
+        for (Path f : files) tasks.add(() -> processFile(f));
         List<Future<FileTally>> results;
         try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
             results = pool.invokeAll(tasks);
         }
-        for (Future<FileTally> result : results) merge(result.get());
+        for (int i = 0; i < files.size(); i++) merge(resultOf(results.get(i), files.get(i)));
         long grand = 0;
         for (long v : totals.values()) grand += v;
         return grand;
+    }
+
+    // Returns a file's tally, or fails the whole tally naming the file, with the task's exception as the cause.
+    static FileTally resultOf(Future<FileTally> result, Path file) throws InterruptedException {
+        try {
+            return result.get();
+        } catch (ExecutionException failure) {
+            throw new ManifestException("Could not tally manifest " + file, failure.getCause());
+        }
+    }
+
+    static final class ManifestException extends RuntimeException {
+        ManifestException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    // Prints the report only if every manifest was tallied; otherwise reports the failure and exits non-zero.
+    static void runReport() throws Exception {
+        try {
+            new BatchTally().runOnce();
+        } catch (ManifestException failure) {
+            System.err.println("Tally failed: " + failure.getMessage());
+            failure.printStackTrace();
+            System.exit(1);
+        }
     }
 
     void runOnce() throws Exception {
@@ -117,9 +148,9 @@ public class BatchTally {
         };
     }
 
-    static List<Path> listData() throws IOException {
+    static List<Path> listData(Path folder) throws IOException {
         List<Path> out = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(DATA, "*.log")) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(folder, "*.log")) {
             for (Path p : ds) out.add(p);
         }
         out.sort(Comparator.naturalOrder());
@@ -172,9 +203,15 @@ public class BatchTally {
         for (int i = 0; i < runs; i++) {
             int before = crashedWorkers.get();
             BatchTally job = new BatchTally();
-            long grand = job.tally(threads);
-            boolean crashed = crashedWorkers.get() > before;
-            boolean bad = grand != expGrand || job.overweightContainers != expScalar || job.warnings.size() != expWarnings;
+            long grand = 0;
+            boolean failed = false;
+            try {
+                grand = job.tally(threads);
+            } catch (ManifestException failure) {
+                failed = true;
+            }
+            boolean crashed = failed || crashedWorkers.get() > before;
+            boolean bad = failed || grand != expGrand || job.overweightContainers != expScalar || job.warnings.size() != expWarnings;
             if (crashed) crashedRuns++;
             if (bad) wrong++;
             if ((crashed || bad) && shown++ < 10) {
