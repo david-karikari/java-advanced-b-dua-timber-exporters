@@ -13,22 +13,28 @@ what it reports.
 
 ## Running it
 
-Plain Java, no external dependencies. You need JDK 21. Sample data is already in `data/`.
+You need JDK 21. No runtime dependencies; tests use JUnit 5 through Maven. The Maven Wrapper is
+included, so Maven does not need to be installed. Sample data is already in `data/`. Run every
+command from the repository root, because the program reads `data/` relative to it.
 
 ```bash
-javac -d target/classes src/main/java/BatchTally.java
+# compile and run the tests (Windows CMD/PowerShell: mvnw.cmd instead of ./mvnw)
+./mvnw verify
 
 # run the job once and print the vessel totals and overweight flags
-java -cp target/classes BatchTally run
+java -cp target/classes com.amalitech.duatimber.BatchTally run
 
-# reproduce the failures: runs the job many times and compares each result
-# with the known correct answer (default 200 runs on 16 threads)
-java -cp target/classes BatchTally stress
-java -cp target/classes BatchTally stress 500 8     # runs, then threads
+# runs the job many times and compares each result with the known correct answer
+# (default 200 runs on 16 threads)
+java -cp target/classes com.amalitech.duatimber.BatchTally stress
+java -cp target/classes com.amalitech.duatimber.BatchTally stress 500 8     # runs, then threads
 
 # regenerate the sample data (optional; rewrites data/ and the expected answer)
-java -cp target/classes BatchTally generate
+java -cp target/classes com.amalitech.duatimber.BatchTally generate
 ```
+
+The original single-file program is preserved in history:
+`git show 1db782c:src/main/java/BatchTally.java`.
 
 Run `stress` first, before changing anything. It is your evidence: note how many runs
 come out wrong, how many had a worker thread crash, and the count of log readers opened
