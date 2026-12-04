@@ -27,8 +27,8 @@ public final class ManifestReader implements ManifestSource {
     public ManifestTally read(Path manifest) {
         try (BufferedReader reader = open(manifest)) {
             return tallyLines(manifest, reader);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read manifest " + manifest, e);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Could not read manifest " + manifest, failure);
         }
     }
 

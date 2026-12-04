@@ -6,7 +6,9 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -36,8 +38,10 @@ public final class DataGenerator {
         Random random = new Random(SEED);
         Expectations expectations = new Expectations();
         for (int file = 1; file <= FILES; file++) {
+            List<ManifestRecord> records = recordsFor(file, random);
+            records.forEach(expectations::add);
             Files.writeString(dataFolder.resolve(vesselName(file) + "_manifest.log"),
-                    manifestFor(file, random, expectations));
+                    textOf(records));
         }
         Files.writeString(dataFolder.resolve(EXPECTED_FILE), expectations.toFileLine());
         System.out.println("Generated " + FILES + " files. Expected: " + expectations.describe());
@@ -51,12 +55,8 @@ public final class DataGenerator {
         }
     }
 
-    private static String vesselName(int file) {
-        return String.format("VESSEL_%03d", file);
-    }
-
-    private static String manifestFor(int file, Random random, Expectations expectations) {
-        StringBuilder manifest = new StringBuilder();
+    private static List<ManifestRecord> recordsFor(int file, Random random) {
+        List<ManifestRecord> records = new ArrayList<>();
         String vessel = vesselName(file);
         for (int line = 1; line <= RECORDS_PER_FILE; line++) {
             String container = String.format("DUA%03d-%02d", file, line);
@@ -64,11 +64,21 @@ public final class DataGenerator {
                     ? ConsignmentType.EXPORT
                     : ConsignmentType.DOMESTIC;
             long weightKg = MIN_WEIGHT_KG + random.nextInt(WEIGHT_RANGE_KG);
-            ManifestRecord generated = new ManifestRecord(vessel, container, type, weightKg);
+            records.add(new ManifestRecord(vessel, container, type, weightKg));
+        }
+        return records;
+    }
+
+    private static String textOf(List<ManifestRecord> records) {
+        StringBuilder manifest = new StringBuilder();
+        for (ManifestRecord generated : records) {
             manifest.append(generated.toLine()).append('\n');
-            expectations.add(generated);
         }
         return manifest.toString();
+    }
+
+    private static String vesselName(int file) {
+        return String.format("VESSEL_%03d", file);
     }
 
     private static final class Expectations {
