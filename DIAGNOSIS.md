@@ -9,14 +9,14 @@ Compiled with `javac --release 21 -d target/classes src/main/java/BatchTally.jav
 (OpenJDK 25.0.5, 8 cores, Windows 11). The expected answer, from `data/EXPECTED.txt`, is
 a grand total of **191,802,923 kg**, **251** overweight containers and **251** overweight flags.
 
-| Command | Repetitions | Raw output in `docs/evidence/baseline/` |
-|---|---|---|
-| `java -cp target/classes BatchTally run` | 1 + 30 | `01-run-once.*`, `run-x30/` |
-| `... BatchTally stress` (200 runs, 16 threads) | 3 | `10-`, `11-`, `12-stress-default-*.txt` |
-| `... BatchTally stress 200 N` for N = 1, 2, 4, 64 | 1 each | `20-` to `23-stress-200xN.txt` |
-| `... BatchTally stress 1000 16` | 1 | `30-stress-1000x16.txt` |
-| `... BatchTally stress 3000 16`, JVM handle count sampled every second | 1 | `31-*` |
-| `java -Xms6g -Xmx6g -Xmn5g ... stress 400 16`, handle count sampled every 250 ms | 1 | `32-*` |
+| Command | Repetitions |
+|---|---|
+| `java -cp target/classes BatchTally run` | 1 + 30 |
+| `... BatchTally stress` (200 runs, 16 threads) | 3 |
+| `... BatchTally stress 200 N` for N = 1, 2, 4, 64 | 1 each |
+| `... BatchTally stress 1000 16` | 1 |
+| `... BatchTally stress 3000 16`, JVM handle count sampled every second | 1 |
+| `java -Xms6g -Xmx6g -Xmn5g ... stress 400 16`, handle count sampled every 250 ms | 1 |
 
 ## Stress harness results
 

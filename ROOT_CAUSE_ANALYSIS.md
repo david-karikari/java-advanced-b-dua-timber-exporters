@@ -6,7 +6,7 @@ observations in [DIAGNOSIS.md](DIAGNOSIS.md). Line numbers refer to
 
 Each defect is marked as one of two kinds:
 
-- **Confirmed**: seen in the baseline evidence (`docs/evidence/baseline/`).
+- **Confirmed**: seen in the baseline runs recorded in DIAGNOSIS.md.
 - **Latent**: found by reading the code. The sample data does not trigger it, but real input or a
   heavier day would.
 
@@ -26,7 +26,7 @@ Each defect is marked as one of two kinds:
 ## Evidence from the diagnostic probe
 
 The stress harness only says *that* a run was wrong. To see *what* was wrong inside the shared
-objects, `docs/evidence/baseline/probe/RaceProbe.java` runs the original `tally()` and inspects
+objects, a small diagnostic program (a probe) runs the original `tally()` and inspects
 `totals`, `overweightContainers` and `warnings` after each run. The original code is not changed.
 
 | Over 300 runs | 16 threads | 1 thread |
@@ -171,7 +171,7 @@ pool.awaitTermination(1, TimeUnit.MINUTES);
 throws, `ThreadPoolExecutor` rethrows the exception in the worker thread (`ThreadPoolExecutor.java:1094`).
 That kills the thread, the exception goes to the uncaught-exception handler, and `processWorkerExit`
 quietly starts a replacement thread (line 1104). That is why an 8-thread pool shows a thread named
-`pool-1-thread-10` in `01-run-once.stderr.txt`.
+`pool-1-thread-10` in the error output of a single baseline `run`.
 
 What follows from that:
 

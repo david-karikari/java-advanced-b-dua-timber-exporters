@@ -1,4 +1,0 @@
-$ java -cp target/classes BatchTally stress 200 1   (JDK 21)
---- 200 runs on 1 threads: 0 wrong, 0 with a crashed worker, 200 correct
---- log readers opened: 30000, closed: 0
-exit=0 elapsed=9s
