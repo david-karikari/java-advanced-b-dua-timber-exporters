@@ -8,6 +8,8 @@ import com.amalitech.duatimber.tally.ManifestReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Runs the tally many times and compares each result with the known correct answer in
@@ -34,6 +36,7 @@ public final class StressHarness {
         for (int run = 0; run < runs; run++) {
             scoreboard.record(tallyOnce(tallier, run));
         }
+        scoreboard.printWrongRuns();
         System.out.println("--- " + runs + " runs on " + threads + " threads: "
                 + scoreboard.summary());
         System.out.println("--- log readers opened: " + reader.readersOpened()
@@ -51,12 +54,14 @@ public final class StressHarness {
     }
 
     /**
-     * Keeps count of wrong and crashed runs as they are recorded, prints the first few wrong runs
-     * as they happen, and remembers the first failure so it can be explained at the end.
+     * Keeps count of wrong and crashed runs as they are recorded, keeps the description of the
+     * first few wrong runs, and remembers the first failure. Recording prints nothing; the
+     * {@code print} and {@code summary} methods report the results once every run is in.
      */
     private static final class Scoreboard {
 
         private final Expected expected;
+        private final List<String> wrongRunsShown = new ArrayList<>();
         private int recorded;
         private int wrong;
         private int crashed;
@@ -85,7 +90,7 @@ public final class StressHarness {
 
         private void recordWrong(RunOutcome outcome) {
             if (wrong < MAX_RUNS_SHOWN) {
-                System.out.println(describe(outcome));
+                wrongRunsShown.add(describe(outcome));
             }
             wrong++;
         }
@@ -99,6 +104,11 @@ public final class StressHarness {
                     + tally.overweightFlags().size()
                     + " (expected " + expected.overweightFlags() + ")";
             return outcome.failed() ? description + CRASH_SUFFIX : description;
+        }
+
+        /** Prints one line for each of the first wrong runs, in the order they were recorded. */
+        void printWrongRuns() {
+            wrongRunsShown.forEach(System.out::println);
         }
 
         String summary() {
