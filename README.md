@@ -19,7 +19,7 @@ containers and 251 flags.
 | `stress` 1000 runs × 16 threads | 999 wrong, 28 crashed | 0 wrong |
 | `stress` 200 runs × 1 thread | 0 wrong | 0 wrong |
 | Log readers opened / closed (200 runs) | 30,000 / **0** | 30,000 / 30,000 |
-| Peak OS handles, large-heap stress run | 22,297 | 394 |
+| Peak OS handles, large-heap stress run | 22,297 | 404 |
 | `run` 30 times | 30 different reports; up to 169 vessels from 150 files | 30 byte-identical, correct reports |
 | Malformed or unreadable manifest | Report printed anyway, exit code 0 | No report; error names file and line, then one line per cause; exit code 1 |
 | Unknown consignment type (`TRANSHIPMENT`) | Record silently dropped | Tally fails, listing the valid types |
