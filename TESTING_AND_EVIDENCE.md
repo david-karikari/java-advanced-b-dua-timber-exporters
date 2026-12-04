@@ -132,8 +132,9 @@ Run on the same broken data, the stress harness now says why its runs failed:
 6. **Unknown commands:** the test expecting `strss`, `report` and `RUN` to be usage errors failed
    against the old code, which printed the report, before it passed (`44f517d`).
 
-Every commit after the coverage gate (`997e4c4` to `44f517d`) was also built on its own from a clean
-copy: each one compiles, passes all its tests and meets the coverage gate.
+Every commit after the coverage gate (`997e4c4` to `f88531c`) that changes more than documentation
+was also built on its own from a clean copy: each one compiles, passes all its tests and meets the
+coverage gate. Docs-only commits carry the same code as the commit before them.
 
 ## 6. The test suite
 
