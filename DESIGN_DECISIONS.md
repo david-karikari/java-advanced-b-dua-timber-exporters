@@ -1,11 +1,12 @@
 # Design decisions
 
 This document records how the corrected tally is designed and why. Each decision answers one or more
-defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8). References such as §5.3
-point to the AmaliTech Coding Standards, Java Edition.
+defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 
-> **Status:** agreed design, written before implementation. Sections will be updated with links to
-> the implementing commits and test evidence once those exist.
+> **Status:** implemented. The design was agreed before any code changed (`1a56fb0`, `113b72d`).
+> Where the code differs from the first draft, this document now describes the code. The commits are
+> listed under [Implementation order](#implementation-order), and the evidence is in
+> [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
 ## Goals and constraints
 
@@ -14,7 +15,7 @@ point to the AmaliTech Coding Standards, Java Edition.
 3. No silent failures: a tally either completes fully or fails visibly (D5, D6, D7).
 4. **The same report as the original**, whenever the original is correct.
 5. A new consignment type (transhipment) can be added safely, with missed changes caught (D8).
-6. Simple and maintainable: no frameworks, no abstractions without a present need (§2.2 KISS, YAGNI).
+6. Simple and maintainable: no frameworks, no abstractions without a present need (KISS, YAGNI).
 
 ## Decision summary
 
@@ -22,12 +23,13 @@ point to the AmaliTech Coding Standards, Java Edition.
 |---|---|---|---|---|
 | 1 | Concurrency model | **Confine and merge:** each file is a `Callable` returning its own immutable result; one thread merges the results in file order | Shared concurrent collections; sequential processing | D1, D2, D3, D5, D7 |
 | 2 | Failure policy | **The whole tally fails:** no report, an error naming the file and cause, non-zero exit code | A partial report with a list of failed files | D5, D6 |
-| 3 | Example warnings | **Manifest order:** sorted file order, then line order | Unspecified order; heaviest first | Deterministic output |
+| 3 | Example warnings | **Manifest order:** file names sorted case-sensitively, then line order | Unspecified order; heaviest first | Deterministic output |
 | 4 | Consignment rules | **`enum ConsignmentType`** holding the limit and label | Sealed interface with records; interface with a registry map | D8 |
-| 5 | Structure | **Package `com.amalitech.duatimber`, one small class per file** | Keeping a default-package launcher | §11.1, §12.1 |
+| 5 | Structure | **Package `com.amalitech.duatimber`, one small class per file** | Keeping a default-package launcher | Single responsibility |
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
-| 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | §9 |
-| 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | §12.5, testability of D5 |
+| 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | Measured test coverage |
+| 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | Testability of D5 |
+| 9 | The improvement | **A coverage gate:** `./mvnw verify` fails below 98% line or branch coverage | Clearer command-line errors; listing every bad line; timing in `stress` | Keeps the fixes tested |
 
 ## Architecture
 
@@ -48,17 +50,18 @@ flowchart LR
     G -- "limits and labels from" --> CT
 ```
 
-| Class | Single responsibility (§12.1) |
+| Class | Single responsibility |
 |---|---|
-| `BatchTally` | Entry point. Dispatches `run`, `stress` and `generate`. Turns a failed tally into an error message and a non-zero exit code. |
+| `BatchTally` | Entry point. `run(args, dataFolder)` checks the arguments, dispatches `run`, `stress` and `generate`, and returns the exit code: 0, 1 when the data or files are at fault, 2 when the arguments are invalid. `main` only calls it and exits with a non-zero code, so everything except that one `System.exit` line can be tested. |
+| `CauseChain` | Prints why something failed as one line per cause (type and message), without stack frames. Used by `BatchTally` and `StressHarness`. |
 | `BatchTallier` | Runs one task per manifest on a fixed thread pool, waits for **every** result, merges them in file order, and propagates the first failure with its file as context. Depends only on `ManifestSource`. |
 | `ManifestSource` | An interface with a single method, `ManifestTally read(Path file)`: "turn one manifest into its tally". It is the abstraction `BatchTallier` depends on. |
-| `ManifestReader` | Implements `ManifestSource` for files on disk. Reads **one** manifest inside try-with-resources. Counts readers opened and closed (an instance, not static state; §8). |
-| `ManifestRecord` | An immutable `record` for one line (vessel, container, type, weight). Parses and validates the line, rejecting it with the file and line number if it is malformed. |
+| `ManifestReader` | Implements `ManifestSource` for files on disk. Reads **one** manifest inside try-with-resources. Adds the file and line number to any parsing failure. Counts readers opened and closed (an instance, not static state). |
+| `ManifestRecord` | An immutable `record` for one line (vessel, container, type, weight). Parses and validates the line, rejecting a malformed one with an `IllegalArgumentException` that says what is wrong. |
 | `ConsignmentType` | An `enum` holding each type's weight limit, label and overweight rule. **The only place the rules live.** |
 | `ManifestTally` | An immutable `record`: vessel totals, the overweight count, and overweight flags in order. Can be merged with another. |
 | `TallyReport` | Builds the exact report text from a `ManifestTally`, as a `String` that tests can check. |
-| `StressHarness` | The existing `stress` mode, with unchanged checks and output, plus counting thrown runs (decision 6). |
+| `StressHarness` | The existing `stress` mode, with unchanged checks and output, plus counting thrown runs and explaining the first failure (decision 6). |
 | `DataGenerator` | The existing `generate` mode. It takes its limits and labels from `ConsignmentType`, and writes to a directory passed in rather than a hard-coded one. |
 
 ## 1. Concurrency: confine, then merge
@@ -69,7 +72,7 @@ make their data safe.
 | Job | Tool |
 |---|---|
 | Running tasks | A fixed thread pool of N threads, so `stress <runs> <threads>` keeps its meaning. The pool is opened in try-with-resources, because `ExecutorService` is `AutoCloseable` since Java 19, so it is always shut down. |
-| Protecting state | **Thread confinement:** each task builds its result from local variables and shares nothing mutable. There is nothing left to lock (§5.3). |
+| Protecting state | **Thread confinement:** each task builds its result from local variables and shares nothing mutable. There is nothing left to lock. |
 | Completion and failure | `invokeAll` returns one `Future` per file after **all** tasks have finished. `Future.get()` returns the result or rethrows the task's failure. |
 
 ```java
@@ -119,25 +122,50 @@ list, the `ConsignmentType` constants, the executor itself, and the reader's `At
 A tally is either **complete and correct**, or it **fails visibly**. A partial safety report is never
 presented as complete.
 
-- `ManifestReader` does not catch `IOException` to log it and carry on (§6.1). An I/O failure or a
-  malformed line becomes a `ManifestException` whose message names the file (and line, where there is
-  one), with the **original exception kept as the cause** (§6.3).
-- `BatchTallier` unwraps the `ExecutionException` from `Future.get()` and rethrows the cause with the
-  file as context. Files are checked in file order, so the failure reported is also deterministic.
-- `InterruptedException`: if the waiting thread is interrupted, the interrupt flag is restored and
-  the tally fails. It is not swallowed.
-- `BatchTally.main` catches the failure, prints `Tally failed: <message>` and the cause chain to
-  standard error, prints **no report**, and exits with a **non-zero code**, so scheduled jobs and
-  operators can see that it failed.
+- `ManifestReader` does not catch `IOException` to log it and carry on. An I/O failure becomes
+  an `UncheckedIOException` naming the file. A malformed line becomes a `ManifestException` naming the
+  file and line. In both, the **original exception is kept as the cause**.
+- `BatchTallier` unwraps the `ExecutionException` from `Future.get()` and throws a
+  `ManifestException` naming the file, with the task's exception as the cause. Results are checked in
+  file order, so the failure reported is also deterministic.
+- `InterruptedException` is never caught. It is declared and passed up to `main`, so an interrupted
+  tally stops instead of reporting partial results.
+- `BatchTally` catches the `ManifestException`, or an `IOException` such as a missing `data/` folder,
+  prints **no report**, and exits with **code 1**, so scheduled jobs and operators can see that it
+  failed. Standard error gets one line for the reason and one line per cause, without stack frames:
+
+  ```
+  Tally failed: Could not tally manifest data\VESSEL_042_manifest.log
+    caused by ManifestException: Invalid record at line 7 of data\VESSEL_042_manifest.log: weight "26x500" is not a whole number of kilograms
+    caused by IllegalArgumentException: weight "26x500" is not a whole number of kilograms
+    caused by NumberFormatException: For input string: "26x500"
+  ```
+
+  Every cause's type and message are kept, which is what an operator needs to find the file and line;
+  the JVM's stack frames are not. A programming error (any other exception) still ends the program
+  with its full stack trace, because that is what a developer needs.
+- Invalid arguments (`stress many`, `stress 1 0`) are a **usage error**: the problem and a usage line,
+  no stack trace, exit **code 2**. Nothing is run.
 
 **Behaviour change on invalid input only (deliberate).** Records that the original silently skipped
 (an unknown type such as `TRANSHIPMENT` or `EXPORT ` with a trailing space), or that crashed a worker
 (a missing field or a non-numeric weight), now fail the tally with a clear message. Valid manifests
 produce exactly the original report.
 
-**Business-rule ambiguity, documented and not invented:** the original accepts zero or negative
-weights and duplicate container IDs. Rejecting them would be a new business rule, so the corrected
-version keeps the original behaviour, and this is flagged for the operations lead to decide.
+**Business-rule questions, documented and not invented.** Each case below was run through both the
+original (`1db782c`) and the corrected version. Rejecting or skipping any of them would be a new
+business rule, so they are left for the operations lead to decide:
+
+| Input | Original | Corrected | Question |
+|---|---|---|---|
+| Zero or negative weight (`-500`) | Accepted; lowers the total | Same | Should it be rejected? |
+| The same container twice in a file | Weight and overweight count added twice; one flag shown | Same | Is a repeated container a data error? |
+| Trailing comma or empty trailing fields (`…,27000,`) | Accepted: `String.split` drops trailing empty strings | Same | Should the line be rejected? |
+| Empty vessel or container name | Accepted | Same | Should the line be rejected? |
+| Empty manifest file | The vessel does not appear in the count | Same | Is an empty file an error? |
+| Blank line inside a manifest | Worker crashed; the **rest of the file was silently lost** | The tally fails, naming the file and line | Should blank lines be skipped instead? |
+
+The blank line is the only one whose behaviour changed, because the original lost data silently.
 
 ## 3. Report: exactly the original's text
 
@@ -162,9 +190,14 @@ Rules preserved from the original:
 - The wording is unchanged, including "1 containers" and the "for example:" line when there are no
   flags.
 
-**The only change:** the five example flags are the first five in **manifest order** (sorted file
-order, then line order). The original printed five in an order that changed on every run. Manifest
-order is what the original prints whenever it is correct (single-threaded), and it can be tested.
+**The only change:** the five example flags are the first five in **manifest order** (file names
+sorted, then line order). The original printed five in an order that changed on every run. Manifest
+order is what the original prints whenever it is correct: the original, changed only to tally on one
+thread instead of eight, prints a report byte-identical to the corrected version's.
+
+File names are compared as plain strings, so case-sensitively. The original sorted whole `Path`s,
+which ignores case on Windows but not on Linux; the sample names are all `VESSEL_nnn`, so the order
+is the same for them.
 
 ## 4. Consignment types: one `enum`, checked by the compiler
 
@@ -184,8 +217,9 @@ enum ConsignmentType {
 
 1. Add **one constant**, for example `TRANSHIPMENT(<limit>, "transhipment")`. The constructor requires
    a limit and a label, so the compiler will not accept a constant with either missing.
-2. Parsing (`ConsignmentType.valueOf`), the overweight check and the warning text all go through the
-   enum, so they pick up the new type with no further edits.
+2. Parsing (`ConsignmentType.fromCode`), the overweight check and the warning text all go through the
+   enum, so they pick up the new type with no further edits. `fromCode` is used instead of `valueOf`
+   so that an unknown code fails with a message listing the valid types.
 3. Any `switch` over `ConsignmentType` written *without* a `default` branch must handle every
    constant or it does not compile. This is the "caught, not silently missed" guarantee, and new
    switches over the type should keep to it.
@@ -206,7 +240,7 @@ records, and the compiler cannot force that. It is test-data tooling, not the ta
 
 ## 5. Structure
 
-- Package `com.amalitech.duatimber` (reversed domain, lower case; §3.5, §11.1), one top-level class per
+- Package `com.amalitech.duatimber` (reversed domain, lower case), one top-level class per
   file, no wildcard imports, and braces on every block.
 - Command-line usage keeps the same modes and arguments under the new class name:
   `java -cp target/classes com.amalitech.duatimber.BatchTally run | stress [runs] [threads] | generate`.
@@ -221,7 +255,11 @@ results from before and after the fix can be compared line for line. The one cha
 longer sent to the uncaught-exception handler would be invisible, and the "after" evidence would
 overstate success.
 
-## SOLID principles (§12)
+When at least one run failed, the harness also prints the **first** failure after the summary, with
+one line per cause, so it says *why* runs failed and not only how many. When every run is correct,
+nothing is added, so before and after outputs still compare line for line.
+
+## 7. Dependency inversion and SOLID principles
 
 The final structure (implementation step 6) is checked against each principle. Steps 3 to 5 fix the
 defects inside the original single class on purpose, so each fix's effect shows up separately in the
@@ -231,36 +269,78 @@ stress evidence. The code is not expected to meet SOLID until step 6.
 |---|---|
 | **S**ingle responsibility | Each class has one reason to change: the weight rules (`ConsignmentType`), parsing a line (`ManifestRecord`), reading a file (`ManifestReader`), concurrency and merging (`BatchTallier`), report text (`TallyReport`), the stress harness and the data generator. The original single class had all of these. |
 | **O**pen-closed | `BatchTallier`, `ManifestReader`, `ManifestRecord` and `TallyReport` do not change when a consignment type is added. The one edit is a new `ConsignmentType` constant, which the compiler checks. A class per type would also need a registry to map `TRANSHIPMENT` to the class, and a forgotten registration would be caught only at runtime (decision 4). |
-| **L**iskov substitution | Composition over inheritance (§2.2): no class hierarchies. The only subclass, the reader that counts closes, overrides `close()` and calls `super.close()`, so it keeps `BufferedReader`'s contract. Every `ManifestSource` implementation must return a complete tally or throw. None may return partial results. |
+| **L**iskov substitution | Composition over inheritance: no class hierarchies. The only subclass, the reader that counts closes, overrides `close()` and calls `super.close()`, so it keeps `BufferedReader`'s contract. Every `ManifestSource` implementation must return a complete tally or throw. None may return partial results. |
 | **I**nterface segregation | `ManifestSource` has the single method its client needs. No class implements methods it does not use. |
 | **D**ependency inversion | `BatchTallier` (high-level policy: concurrency, completeness, merging) depends on the `ManifestSource` abstraction. `ManifestReader` (low-level detail: files and I/O) implements it, and is passed in by `BatchTally.main` through `BatchTallier`'s constructor. Tests pass in fake sources, for example one that fails on a chosen file, to prove failure propagation (D5) without broken files on disk. |
 
-## 7. Testing approach
+## 8. Testing approach
 
-- JUnit 5 tests run with Maven (`./mvnw test`). The Maven Wrapper is committed, so no local Maven
+- JUnit 5 tests run with Maven (`./mvnw verify`). The Maven Wrapper is committed, so no local Maven
   installation is needed.
-- JaCoCo measures **statement and branch coverage** (§9). The target is 100%; the actual figure is
-  reported, not assumed.
-- Every test asserts something that would fail if the behaviour were wrong. Mutation testing (PIT) is
-  considered later as a check on that.
+- Tests were written **red first**: the regression tests in `68bb3b0` failed against the original
+  code before any fix existed, and each fix commit made its test pass.
+- Every test asserts something that would fail if the behaviour were wrong. This was checked by
+  introducing five bugs by hand; the tests caught all five. PIT was not run.
 - The stress harness remains the regression evidence under load. Targeted tests cover what the sample
   data never exercises, such as domestic overweight and weights exactly at a limit (DIAGNOSIS.md
   observation 10).
+- `BatchTally.run` returns the exit code instead of calling `System.exit`, so the command line can be
+  tested without stopping the test JVM. Only the one `System.exit` line in `main` is untested.
+- **The generator and the tally share the rule code.** `DataGenerator` builds `EXPECTED.txt` with the
+  same `ConsignmentType` the tally uses, so a wrong rule could make both agree. The committed data and
+  `EXPECTED.txt` are unchanged from the starter, and the rule tests use literal limits, so a wrong rule
+  is still caught.
+
+Result: 77 tests, 99.6% line and 98.6% branch coverage. Details in
+[TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
+
+## 9. The improvement: a coverage gate
+
+The brief asks for one improvement. Four were considered:
+
+| Option | Why chosen or not |
+|---|---|
+| **Coverage gate in `verify` (chosen)** | Protects every fix in this lab from being quietly undone: a later change, such as the transhipment type, cannot reach `main` with untested code without the build saying so. No change to the program's behaviour. |
+| Clear command-line errors | Small user-facing benefit, so not chosen as *the* improvement. It was added afterwards, following a code review (`4b9f0dc`). |
+| Report every bad line in a manifest | Useful to clerks, but changes the failure message and needs a decision on how many lines to show. |
+| Timing in `stress` | Adds output to a tool whose output is compared line for line before and after. |
+
+**Value:** for the business, the tally that clerks are being asked to trust again cannot quietly
+regress. The original had no automated tests at all. For the next developer, the build itself says
+when new code arrives without tests.
+
+**How:** JaCoCo's `check` goal runs in the `verify` phase with a project-wide rule: line and branch
+covered ratios at least `coverage.line.minimum` and `coverage.branch.minimum`, both 0.98.
+
+**Why 98% and not 100%:** full coverage would be ideal, and every class except one line meets it.
+That line is `System.exit` in `main`, which a test cannot run. A 100% gate would fail on that line
+for ever, and a gate that is always red gets switched off. 98% sits just under the current figures
+(99.6% lines, 98.6% branches), so dropping a single test class fails the build.
+
+**Limits, stated honestly:** the gate measures coverage of the whole project, not of each class, so
+a small untested addition can slip under it. A new enum constant adds almost nothing to measure. The
+existing `ConsignmentTypeTest` does fail when `TRANSHIPMENT` is added (it expects that code to be
+rejected), which forces the tests to be revisited.
 
 ## Implementation order
 
-Each step is one commit, verified by the stress harness and the tests before the next step begins.
-Fixes come before restructuring, so each fix's effect shows up on its own in the stress output.
+Each step is one commit, verified by the stress harness and the tests before the next step began.
+Fixes came before restructuring, so each fix's effect shows up on its own in the stress output.
 
-1. **Build:** add the Maven Wrapper, JUnit 5 and JaCoCo to `pom.xml`. No behaviour change.
-2. **Tests first (red):** regression tests against the original `BatchTally` that fail today: readers
-   left open, wrong totals under concurrency, and a failure that is swallowed.
-3. **Fix D4:** try-with-resources around each reader. The harness should show `closed == opened`.
-4. **Fix D1, D2, D3, D5, D7:** confine per-file results, then `invokeAll` and an in-order merge. The
-   harness should show 0 wrong runs.
-5. **Fix D6 and decision 2:** propagate failures with context and a non-zero exit code, and update the
-   harness's crash counting (decision 6).
-6. **Refactor:** split into the package classes above, introduce `ConsignmentType` (D8) and `ManifestSource` (DIP). The report,
-   the tests and the stress output must stay identical.
-7. **Targeted tests and coverage:** boundaries, domestic overweight, malformed input, report text and
-   merge order. Measure coverage.
+| Step | Commit | What |
+|---|---|---|
+| Diagnosis | `d64a4e8` | DIAGNOSIS.md, before any code change |
+| Root causes | `b17831c` | ROOT_CAUSE_ANALYSIS.md |
+| Design | `1a56fb0`, `113b72d` | This document, then dependency inversion and the SOLID mapping |
+| 1. Build | `f110714` | Maven Wrapper, JUnit 5 and JaCoCo. No behaviour change |
+| 2. Tests first (red) | `68bb3b0` | Regression tests for readers left open, races and a swallowed `IOException`; all three fail |
+| 3. Fix D4 | `7dfbaaa` | try-with-resources around each reader: `closed == opened` |
+| 4. Fix D1, D2, D3, D5, D7 | `c9800ef` | Per-file results, `invokeAll`, merge in file order: 0 wrong runs |
+| 5. Fix D6 and decision 2 | `5cdcbce` | Failures carry the file and cause; exit code 1; harness counts thrown runs |
+| 6a. Refactor | `5ad2c2a` | Package classes and `ManifestSource`; report and stress output identical |
+| 6b. Fix D8 | `1e86a0f` | `ConsignmentType` and `ManifestRecord`; unknown types and malformed lines fail with file and line |
+| 7. Targeted tests | `d9b884d`, `6c37af2` | Limits, parsing, merge order, report text; then the command line, harness and generator |
+| 9. Improvement | `69cd2b8` | Coverage gate |
+| Review: edge-case tests | `997e4c4` | Empty file, CRLF, blank line and trailing comma recorded as tests |
+| Review: tidy-ups | `ed22bfa`, `9c7dd3c` | No flag argument in the harness; `EXPECTED.txt` named once; manifests sorted by file name, case-sensitively |
+| Review: clearer failures | `4b9f0dc`, `6bb84f2` | Usage errors exit 2; failures print one line per cause; the harness explains its first failure |
