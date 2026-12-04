@@ -30,32 +30,15 @@ public final class StressHarness {
         Expected expected = Expected.readFrom(dataFolder.resolve(DataGenerator.EXPECTED_FILE));
         ManifestReader reader = new ManifestReader();
         BatchTallier tallier = new BatchTallier(reader, threads);
-        int wrong = 0;
-        int crashed = 0;
-        RunOutcome firstFailure = null;
+        Scoreboard scoreboard = new Scoreboard(expected);
         for (int run = 0; run < runs; run++) {
-            RunOutcome outcome = tallyOnce(tallier, run);
-            if (outcome.failed()) {
-                crashed++;
-                if (firstFailure == null) {
-                    firstFailure = outcome;
-                }
-            }
-            if (outcome.failed() || !expected.matches(outcome.tally())) {
-                if (wrong < MAX_RUNS_SHOWN) {
-                    String description = describeRun(run, outcome.tally(), expected);
-                    System.out.println(outcome.failed() ? description + CRASH_SUFFIX : description);
-                }
-                wrong++;
-            }
+            scoreboard.record(tallyOnce(tallier, run));
         }
-        System.out.println("--- " + runs + " runs on " + threads + " threads: " + wrong + " wrong, "
-                + crashed + " with a crashed worker, " + (runs - wrong) + " correct");
+        System.out.println("--- " + runs + " runs on " + threads + " threads: "
+                + scoreboard.summary());
         System.out.println("--- log readers opened: " + reader.readersOpened()
                 + ", closed: " + reader.readersClosed());
-        if (firstFailure != null) {
-            printFailure(firstFailure);
-        }
+        scoreboard.printFirstFailure();
     }
 
     private RunOutcome tallyOnce(BatchTallier tallier, int run)
@@ -67,20 +50,71 @@ public final class StressHarness {
         }
     }
 
-    /** Prints why a run failed: its message, then one line per cause, without stack frames. */
-    private static void printFailure(RunOutcome outcome) {
-        System.out.println("--- first failure, run " + outcome.run() + ": "
-                + outcome.failure().getMessage());
-        CauseChain.print(outcome.failure().getCause(), System.out);
-    }
+    /**
+     * Keeps count of wrong and crashed runs as they are recorded, prints the first few wrong runs
+     * as they happen, and remembers the first failure so it can be explained at the end.
+     */
+    private static final class Scoreboard {
 
-    private static String describeRun(int run, ManifestTally tally, Expected expected) {
-        return "run " + run + ": grand " + tally.grandTotalKg()
-                + " (expected " + expected.grandTotalKg() + "), overweight containers "
-                + tally.overweightContainers()
-                + " (expected " + expected.overweightContainers() + "), overweight flags "
-                + tally.overweightFlags().size()
-                + " (expected " + expected.overweightFlags() + ")";
+        private final Expected expected;
+        private int recorded;
+        private int wrong;
+        private int crashed;
+        private RunOutcome firstFailure;
+
+        Scoreboard(Expected expected) {
+            this.expected = expected;
+        }
+
+        void record(RunOutcome outcome) {
+            recorded++;
+            if (outcome.failed()) {
+                recordCrash(outcome);
+            }
+            if (outcome.failed() || !expected.matches(outcome.tally())) {
+                recordWrong(outcome);
+            }
+        }
+
+        private void recordCrash(RunOutcome outcome) {
+            crashed++;
+            if (firstFailure == null) {
+                firstFailure = outcome;
+            }
+        }
+
+        private void recordWrong(RunOutcome outcome) {
+            if (wrong < MAX_RUNS_SHOWN) {
+                System.out.println(describe(outcome));
+            }
+            wrong++;
+        }
+
+        private String describe(RunOutcome outcome) {
+            ManifestTally tally = outcome.tally();
+            String description = "run " + outcome.run() + ": grand " + tally.grandTotalKg()
+                    + " (expected " + expected.grandTotalKg() + "), overweight containers "
+                    + tally.overweightContainers()
+                    + " (expected " + expected.overweightContainers() + "), overweight flags "
+                    + tally.overweightFlags().size()
+                    + " (expected " + expected.overweightFlags() + ")";
+            return outcome.failed() ? description + CRASH_SUFFIX : description;
+        }
+
+        String summary() {
+            return wrong + " wrong, " + crashed + " with a crashed worker, "
+                    + (recorded - wrong) + " correct";
+        }
+
+        /** Prints why the first failed run failed: its message, then one line per cause. */
+        void printFirstFailure() {
+            if (firstFailure == null) {
+                return;
+            }
+            System.out.println("--- first failure, run " + firstFailure.run() + ": "
+                    + firstFailure.failure().getMessage());
+            CauseChain.print(firstFailure.failure().getCause(), System.out);
+        }
     }
 
     /** One run's result: its tally, or the failure that stopped it (then the tally is empty). */

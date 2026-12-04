@@ -19,9 +19,9 @@ class ConsignmentTypeTest {
         "DOMESTIC, 27999, false",
         "DOMESTIC, 28000, false",
         "DOMESTIC, 28001, true",
-        "EXPORT,   25999, false",
-        "EXPORT,   26000, false",
-        "EXPORT,   26001, true",
+        "EXPORT, 25999, false",
+        "EXPORT, 26000, false",
+        "EXPORT, 26001, true",
     })
     void containerIsOverweightOnlyAboveItsLimit(ConsignmentType type, long weightKg,
             boolean expected) {

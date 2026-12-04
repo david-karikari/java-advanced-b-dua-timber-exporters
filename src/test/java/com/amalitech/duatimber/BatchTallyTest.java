@@ -207,11 +207,11 @@ class BatchTallyTest {
 
     @ParameterizedTest(name = "\"{0}\" is a usage error about {1}")
     @CsvSource({
-        "stress many,     runs,    many",
-        "stress 0,        runs,    0",
-        "stress 5 -1,     threads, -1",
-        "stress 5 three,  threads, three",
-        "stress 5 0,      threads, 0",
+        "stress many, runs, many",
+        "stress 0, runs, 0",
+        "stress 5 -1, threads, -1",
+        "stress 5 three, threads, three",
+        "stress 5 0, threads, 0",
     })
     void invalidStressArgumentIsAUsageErrorBeforeAnyRun(String commandLine, String argument,
             String value) throws Exception {
