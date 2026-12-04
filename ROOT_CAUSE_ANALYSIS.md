@@ -26,20 +26,26 @@ Each defect is marked as one of two kinds:
 ## Evidence from the diagnostic probe
 
 The stress harness only says *that* a run was wrong. To see *what* was wrong inside the shared
-objects, a small diagnostic program (a probe) runs the original `tally()` and inspects
-`totals`, `overweightContainers` and `warnings` after each run. The original code is not changed.
+objects, a small diagnostic program, [diagnosis/RaceProbe.java](diagnosis/RaceProbe.java), runs the
+original `tally()` unchanged and inspects `totals`, `overweightContainers` and `warnings` after
+each run. It compares them with a single-threaded run of the original, and counts worker crashes
+through the default uncaught-exception handler. Its header comment says how to compile and run it.
 
-| Over 300 runs | 16 threads | 1 thread |
-|---|---:|---:|
-| Runs with **duplicate vessel keys** in the `HashMap` | 5 | 0 |
-| Runs with a **vessel missing** from the `HashMap` | 33 | 0 |
-| Runs with a vessel total **below its true total** | 279 | 0 |
-| Runs where the **overweight counter lost updates** | 43 (33 with no crash) | 0 |
-| Runs with **fewer real flags** than expected | 299 | 0 |
-| Runs with a **`null` element** in the warnings list | 7 | 0 |
-| Runs wrong in some way **with no worker crash** | **290** | 0 |
+| Over 300 runs | 16 threads, first run | 16 threads, re-run | 1 thread, both runs |
+|---|---:|---:|---:|
+| Runs with **duplicate vessel keys** in the `HashMap` | 5 | 5 | 0 |
+| Runs with a **vessel missing** from the `HashMap` | 33 | 36 | 0 |
+| Runs with a vessel total **below its true total** | 279 | 282 | 0 |
+| Runs where the **overweight counter lost updates** | 43 (33 with no crash) | 43 (37 with no crash) | 0 |
+| Runs with **fewer real flags** than expected | 299 | 298 | 0 |
+| Runs with a **`null` element** in the warnings list | 7 | 4 | 0 |
+| Runs wrong in some way **with no worker crash** | **290** | **292** | 0 |
 
-One run held only 67 of the 150 vessels and **crashed nothing**. Full output is in `40-probe-300x16.txt` and `41-probe-300x1.txt`.
+The first run was made during the diagnosis, on JDK 25 with `--release 21`. The re-run used the
+committed probe on JDK 21; the probe had been tidied to the coding standards in between, with the
+same checks. The figures differ because the thread interleavings differ on every run, but the
+picture is the same. The figures quoted in the rest of this document are from the first run, in
+which one run held only 67 of the 150 vessels and **crashed nothing**.
 
 ## Defect details
 

@@ -26,7 +26,7 @@ containers and 251 flags.
 | Mistyped command (`strss`) | Report printed, exit code 0 | Usage error naming the word; nothing run; exit code 2 |
 | Automated tests | none | 83, line and branch coverage 100%, gated at 100% |
 
-Details and raw output: [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
+Details: [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
 ## Documents
 
@@ -95,6 +95,8 @@ src/main/java/com/amalitech/duatimber/
 src/test/java/com/amalitech/duatimber/   JUnit 5 tests, in the same packages as the classes they
                                          test, and the ConsoleCapture test helper
 data/                                    150 sample manifests and EXPECTED.txt
+diagnosis/RaceProbe.java                 the probe that inspected the original's shared state
+                                         (not built by Maven; see ROOT_CAUSE_ANALYSIS.md)
 ```
 
 The original single-file program is kept in the history:

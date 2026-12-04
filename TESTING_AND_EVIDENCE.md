@@ -12,11 +12,9 @@ it was repeated on JDK 21 so before and after use the same JVM.
 251 overweight flags.
 
 **Versions compared:** "before" is the original program (`1db782c`). "After" is the final code
-(`6bb84f2`), measured in one session after the last code change. Two later commits only restructured
-the code: classes moved into packages (`39c8d65`), and the command line was split into `Command` and
-`CommandLine`, making an unknown command a usage error (`44f517d`). After each, the full build
-passed, `run` printed the identical report, and `stress 200 16` gave 0 wrong runs with every reader
-closed; the other measurements below were not repeated.
+(`2f0850b`), measured in one session after the last code change: the stress runs, the resource
+counts, the 30 `run`s and the failure cases in sections 1 to 4. The same measurements had been
+taken earlier at `6bb84f2` with the same results, apart from the handle peak (394 then, 404 now).
 
 ## 1. Before and after under load
 
@@ -44,12 +42,14 @@ as causes and points at shared state ([ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYS
 |---|---|---|
 | Log readers opened / closed, 200 runs (every thread count) | 30,000 / **0** | 30,000 / 30,000 |
 | Log readers opened / closed, 1,000 runs | 150,000 / 0 | 150,000 / 150,000 |
-| Peak Windows handle count, `stress 400 16` with a 6 GB heap (GC rarely runs) | **22,297** | **394** |
+| Peak Windows handle count, `stress 400 16` with a 6 GB heap (GC rarely runs) | **22,297** | **404** |
 
 The large-heap run makes the leak visible: with the garbage collector held off, unclosed readers are
 never released. Both runs used the same JVM flags (`-Xms6g -Xmx6g -Xmn5g`), with the Windows handle
-count sampled every 250 ms. The "after" run also gave 400 correct runs out of 400. Right after the
-reader fix (`7dfbaaa`) the same measurement peaked at 420.
+count sampled every 250 ms. The "after" run also gave 400 correct runs out of 400, with 60,000
+readers opened and 60,000 closed. The same measurement peaked at 420 right after the reader fix
+(`7dfbaaa`) and at 394 at `6bb84f2`: a few hundred handles whatever the run, against tens of
+thousands before.
 
 ## 3. Same report as the original
 
@@ -194,9 +194,9 @@ JaCoCo, measured by `./mvnw verify` (report in `target/site/jacoco/index.html`):
 
 | Counter | Covered |
 |---|---:|
-| Lines | 100% (279 of 279) |
-| Branches | 100% (72 of 72) |
-| Instructions | 100% (1,370 of 1,370) |
+| Lines | 100% (299 of 299) |
+| Branches | 100% (74 of 74) |
+| Instructions | 100% (1,466 of 1,466) |
 
 Every class is fully covered, as the AmaliTech standard (§9) requires. The last gap was
 `System.exit` in `BatchTally.main`, which a test cannot run without stopping the test JVM. `main`

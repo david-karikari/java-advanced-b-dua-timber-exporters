@@ -29,7 +29,7 @@ defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
 | 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | Measured test coverage |
 | 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | Testability of D5 |
-| 9 | The improvement | **A coverage gate:** `./mvnw verify` fails below 100% line or branch coverage (98% when first added) | Clearer command-line errors; listing every bad line; timing in `stress` | Keeps the fixes tested |
+| 9 | The improvement | **A coverage gate:** `./mvnw verify` fails below 100% line or branch coverage (98% when first added) | Clearer command-line errors (added as well, section 9); listing every bad line; timing in `stress` | Keeps the fixes tested |
 
 ## Architecture
 
@@ -344,6 +344,19 @@ catch them (TESTING_AND_EVIDENCE.md, section 7). A new enum constant adds almost
 existing `ConsignmentTypeTest` does fail when `TRANSHIPMENT` is added (it expects that code to be
 rejected), which forces the tests to be revisited.
 
+**Also beyond the brief, for the people who run the tally.** The coverage gate is the improvement
+chosen, because it protects every other fix. Three smaller changes help operators directly. Each
+has tests:
+
+- **Errors an operator can act on** (`4b9f0dc`). A failed tally names the file and line, then
+  gives one line per cause, without stack frames. Invalid arguments print the problem and the usage
+  line and exit with code 2, so a scheduled job can tell bad arguments (2) from bad data (1).
+- **A mistyped command no longer runs the report** (`44f517d`). The original treated `strss` as
+  `run`, so an operator who meant to stress-test got a normal-looking report and exit code 0. It is
+  now a usage error, and nothing runs.
+- **The stress harness says why runs failed** (`6bb84f2`). After the summary it prints the first
+  failure and its causes, so a failing stress run points at the file and line, not only at a count.
+
 ## Implementation order
 
 Each step is one commit, verified by the stress harness and the tests before the next step began.
@@ -370,3 +383,5 @@ Fixes came before restructuring, so each fix's effect shows up on its own in the
 | Command line | `44f517d` | `Command` and `CommandLine` take the dispatch and parsing out of `BatchTally`; an unknown command is a usage error (red test first) |
 | `cli` package | `1339495` | `Command`, `CommandLine` and `UsageException` moved into `cli`; `BatchTally` stays in the root package |
 | Full coverage | `a640415` | Exit action passed into `exitOnFailure`, so `System.exit` is tested; gate raised from 98% to 100% (red test first) |
+| Standards tidy-ups | `869fc9e`, `8433ca1`, `2f0850b` | Shorter methods, no aligned test data, no side effects hidden in the harness or the generator; stress output and generated data unchanged |
+| Probe | `f88531c` | The diagnosis probe, tidied to the coding standards and committed |
