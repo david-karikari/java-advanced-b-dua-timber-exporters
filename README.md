@@ -24,7 +24,7 @@ containers and 251 flags.
 | Malformed or unreadable manifest | Report printed anyway, exit code 0 | No report; error names file and line, then one line per cause; exit code 1 |
 | Unknown consignment type (`TRANSHIPMENT`) | Record silently dropped | Tally fails, listing the valid types |
 | Mistyped command (`strss`) | Report printed, exit code 0 | Usage error naming the word; nothing run; exit code 2 |
-| Automated tests | none | 80, line coverage 99.6%, branch 98.6%, gated at 98% |
+| Automated tests | none | 83, line and branch coverage 100%, gated at 100% |
 
 Details and raw output: [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
@@ -44,7 +44,7 @@ need to be installed. Run every command from the repository root, because the pr
 relative to it.
 
 ```bash
-# build, run the 80 tests, write the coverage report and apply the 98% coverage gate
+# build, run the 83 tests, write the coverage report and apply the 100% coverage gate
 # (Windows CMD or PowerShell: mvnw.cmd instead of ./mvnw)
 ./mvnw verify
 

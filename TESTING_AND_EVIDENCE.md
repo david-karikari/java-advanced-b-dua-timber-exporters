@@ -137,7 +137,7 @@ copy: each one compiles, passes all its tests and meets the coverage gate.
 
 ## 6. The test suite
 
-80 tests, all passing (`./mvnw verify`).
+83 tests, all passing (`./mvnw verify`).
 
 | Test class | Tests | What it proves |
 |---|---:|---|
@@ -150,7 +150,7 @@ copy: each one compiles, passes all its tests and meets the coverage gate.
 | `TallyReportTest` | 3 | Exact report text with 0, 5 and 7 flags |
 | `StressHarnessTest` | 7 | Correct, wrong (each figure separately) and crashed runs; at most 10 run lines; the first failure and its causes, printed once |
 | `DataGeneratorTest` | 3 | Generates the known answer; replaces old manifests; creates the folder |
-| `BatchTallyTest` | 18 | Every command, the exact report, exit codes 0, 1 and 2, argument defaults, three unknown commands rejected, the exact error lines for a bad manifest, a missing folder, a missing `EXPECTED.txt`, a failed `generate` and five invalid arguments |
+| `BatchTallyTest` | 21 | Every command, the exact report, exit codes 0, 1 and 2, the process ended only on failure, argument defaults, three unknown commands rejected, the exact error lines for a bad manifest, a missing folder, a missing `EXPECTED.txt`, a failed `generate` and five invalid arguments |
 
 The sample data has no domestic overweight container and no weight exactly at a limit
 ([DIAGNOSIS.md](DIAGNOSIS.md), observation 10), so `ConsignmentTypeTest` and `ManifestRecordTest` cover
@@ -179,8 +179,9 @@ purpose one change at a time, the tests were run, and the file was restored:
 | Trailing empty fields kept (`split(",", -1)`) | `ManifestRecordTest` |
 | Blank lines skipped | `ManifestReaderTest` |
 | A carriage return left on every line | `ManifestReaderTest` (4 tests, including the CRLF one) |
+| Process ended on success instead of on failure | `BatchTallyTest` (3 tests); the `main` test also stopped the test JVM |
 
-All eight were caught. Two earlier attempts at the carriage-return change did not compile and so
+All nine were caught. Two earlier attempts at the carriage-return change did not compile and so
 proved nothing; they were discarded, not counted. A full mutation-testing tool (PIT) was not run.
 
 **Transhipment:** adding a `TRANSHIPMENT` constant to `ConsignmentType` makes one case of
@@ -193,18 +194,20 @@ JaCoCo, measured by `./mvnw verify` (report in `target/site/jacoco/index.html`):
 
 | Counter | Covered |
 |---|---:|
-| Lines | 99.6% |
-| Branches | 98.6% |
-| Instructions | 99.9% |
+| Lines | 100% (279 of 279) |
+| Branches | 100% (72 of 72) |
+| Instructions | 100% (1,370 of 1,370) |
 
-Every class is fully covered except one line of `BatchTally.main`: `System.exit(exitCode)` for a
-failed run. Running it inside a test would stop the test JVM. Its logic is covered through
-`BatchTally.run`, which returns the exit code (tested for 0, 1 and 2), and the real exit codes were
-checked from the command line (section 4).
+Every class is fully covered, as the AmaliTech standard (§9) requires. The last gap was
+`System.exit` in `BatchTally.main`, which a test cannot run without stopping the test JVM. `main`
+now hands the exit code to `exitOnFailure` together with `System::exit`. Tests pass an action that
+records the code instead, so both paths are checked: exit codes 1 and 2 end the process, and 0 does
+not. The real exit codes were also checked from the command line (section 4).
 
 **The improvement: a coverage gate.** `pom.xml` runs JaCoCo's `check` goal in `verify`. The build
-fails if line or branch coverage falls below 98% (`coverage.line.minimum`,
-`coverage.branch.minimum`). It was shown to work when it was added (`69cd2b8`, 62 tests at the time):
+fails if line or branch coverage falls below 100% (`coverage.line.minimum`,
+`coverage.branch.minimum`). The gate started at 98% and was raised once the last line could be
+tested. It was shown to work when it was added (`69cd2b8`, 62 tests at the time):
 
 | Run | Tests | Result |
 |---|---:|---|
@@ -213,7 +216,9 @@ fails if line or branch coverage falls below 98% (`coverage.line.minimum`,
 | `DataGeneratorTest` and `StressHarnessTest` skipped | 53 pass | lines 0.92 and branches 0.78, below 0.98, failure |
 
 The third row is the case the gate exists for: every remaining test passed, yet the build stopped
-because code had become untested. The final build (80 tests) meets the gate.
+because code had become untested. At 100% it was checked again: with only the failed-run exit test
+(its two cases) skipped, 81 tests passed but the build failed ("lines covered ratio is 0.99", "branches covered
+ratio is 0.98", both below 1.00). The final build (83 tests) meets the gate.
 
 ## How to reproduce
 

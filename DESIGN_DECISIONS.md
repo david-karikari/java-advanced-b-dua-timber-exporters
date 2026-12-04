@@ -29,7 +29,7 @@ defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
 | 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | Measured test coverage |
 | 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | Testability of D5 |
-| 9 | The improvement | **A coverage gate:** `./mvnw verify` fails below 98% line or branch coverage | Clearer command-line errors; listing every bad line; timing in `stress` | Keeps the fixes tested |
+| 9 | The improvement | **A coverage gate:** `./mvnw verify` fails below 100% line or branch coverage (98% when first added) | Clearer command-line errors; listing every bad line; timing in `stress` | Keeps the fixes tested |
 
 ## Architecture
 
@@ -54,7 +54,7 @@ flowchart LR
 
 | Class | Single responsibility |
 |---|---|
-| `BatchTally` | Entry point. `run(args, dataFolder)` has the arguments parsed, runs the chosen command, and turns the outcome into the exit code: 0, 1 when the data or files are at fault, 2 when the arguments are invalid. `main` only calls it and exits with a non-zero code, so everything except that one `System.exit` line can be tested. |
+| `BatchTally` | Entry point. `run(args, dataFolder)` has the arguments parsed, runs the chosen command, and turns the outcome into the exit code: 0, 1 when the data or files are at fault, 2 when the arguments are invalid. `main` only calls it and passes the code to `exitOnFailure`, which ends the process for a non-zero code. The exit action is passed in, so tests check it without stopping the JVM. |
 | `Command` | An `enum` of the commands. Each constant holds the word that selects it, the label put in front of its failures, and its action, so a new command cannot be added without all three. An unknown word is a usage error. |
 | `CommandLine` | An immutable `record` of the parsed arguments: the command and, for `stress`, the runs and threads (each a whole number of at least 1). Parsing finishes before any work starts. |
 | `UsageException` | A checked exception for invalid arguments. It is never printed with a stack trace, because there is nothing to debug. |
@@ -299,18 +299,19 @@ stress evidence. The code is not expected to meet SOLID until step 6.
 - Tests were written **red first**: the regression tests in `68bb3b0` failed against the original
   code before any fix existed, and each fix commit made its test pass.
 - Every test asserts something that would fail if the behaviour were wrong. This was checked by
-  introducing five bugs by hand; the tests caught all five. PIT was not run.
+  introducing nine bugs by hand; the tests caught all nine. PIT was not run.
 - The stress harness remains the regression evidence under load. Targeted tests cover what the sample
   data never exercises, such as domestic overweight and weights exactly at a limit (DIAGNOSIS.md
   observation 10).
 - `BatchTally.run` returns the exit code instead of calling `System.exit`, so the command line can be
-  tested without stopping the test JVM. Only the one `System.exit` line in `main` is untested.
+  tested without stopping the test JVM. `main` passes that code and `System::exit` to
+  `exitOnFailure`; tests pass an action that records the code, so even ending the process is tested.
 - **The generator and the tally share the rule code.** `DataGenerator` builds `EXPECTED.txt` with the
   same `ConsignmentType` the tally uses, so a wrong rule could make both agree. The committed data and
   `EXPECTED.txt` are unchanged from the starter, and the rule tests use literal limits, so a wrong rule
   is still caught.
 
-Result: 80 tests, 99.6% line and 98.6% branch coverage. Details in
+Result: 83 tests, 100% line and branch coverage. Details in
 [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
 ## 9. The improvement: a coverage gate
@@ -329,15 +330,17 @@ regress. The original had no automated tests at all. For the next developer, the
 when new code arrives without tests.
 
 **How:** JaCoCo's `check` goal runs in the `verify` phase with a project-wide rule: line and branch
-covered ratios at least `coverage.line.minimum` and `coverage.branch.minimum`, both 0.98.
+covered ratios at least `coverage.line.minimum` and `coverage.branch.minimum`, both 1.00.
 
-**Why 98% and not 100%:** full coverage would be ideal, and every class except one line meets it.
-That line is `System.exit` in `main`, which a test cannot run. A 100% gate would fail on that line
-for ever, and a gate that is always red gets switched off. 98% sits just under the current figures
-(99.6% lines, 98.6% branches), so dropping a single test class fails the build.
+**From 98% to 100%:** the AmaliTech standard (§9) requires 100% of statements and branches. The
+gate started at 98% because one line, `System.exit` in `main`, could not run inside a test, and a
+gate that always fails gets switched off. Passing the exit action into `exitOnFailure` made that
+line testable, so the gate was raised to 100%. Now any new line or branch without a test fails the
+build.
 
-**Limits, stated honestly:** the gate measures coverage of the whole project, not of each class, so
-a small untested addition can slip under it. A new enum constant adds almost nothing to measure. The
+**Limits, stated honestly:** coverage shows that code ran, not that a test checked its result, which
+is why every test asserts the behaviour and nine deliberate bugs were introduced to prove the tests
+catch them (TESTING_AND_EVIDENCE.md, section 7). A new enum constant adds almost nothing to measure. The
 existing `ConsignmentTypeTest` does fail when `TRANSHIPMENT` is added (it expects that code to be
 rejected), which forces the tests to be revisited.
 
@@ -366,3 +369,4 @@ Fixes came before restructuring, so each fix's effect shows up on its own in the
 | Packages | `39c8d65` | Classes split into `model`, `tally` and `tools`; report and stress output identical |
 | Command line | `44f517d` | `Command` and `CommandLine` take the dispatch and parsing out of `BatchTally`; an unknown command is a usage error (red test first) |
 | `cli` package | `1339495` | `Command`, `CommandLine` and `UsageException` moved into `cli`; `BatchTally` stays in the root package |
+| Full coverage | `a640415` | Exit action passed into `exitOnFailure`, so `System.exit` is tested; gate raised from 98% to 100% (red test first) |
