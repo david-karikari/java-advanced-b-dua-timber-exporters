@@ -16,8 +16,8 @@
         <surefire.plugin.version>3.5.6</surefire.plugin.version>
         <jacoco.plugin.version>0.8.16</jacoco.plugin.version>
         <!-- Coverage gate: `verify` fails if line or branch coverage falls below these ratios. -->
-        <coverage.line.minimum>0.98</coverage.line.minimum>
-        <coverage.branch.minimum>0.98</coverage.branch.minimum>
+        <coverage.line.minimum>1.00</coverage.line.minimum>
+        <coverage.branch.minimum>1.00</coverage.branch.minimum>
     </properties>
 
     <dependencyManagement>

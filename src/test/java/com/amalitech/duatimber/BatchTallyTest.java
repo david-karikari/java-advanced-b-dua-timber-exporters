@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,6 +79,25 @@ class BatchTallyTest {
 
             assertEquals(SAMPLE_REPORT, console.out().lines().toList());
         }
+    }
+
+    @ParameterizedTest(name = "exit code {0} ends the process with it")
+    @ValueSource(ints = {FAILURE, USAGE_ERROR})
+    void failedRunEndsTheProcessWithItsExitCode(int exitCode) {
+        List<Integer> exits = new ArrayList<>();
+
+        BatchTally.exitOnFailure(exitCode, exits::add);
+
+        assertEquals(List.of(exitCode), exits);
+    }
+
+    @Test
+    void successfulRunLetsTheProcessEndNormally() {
+        List<Integer> exits = new ArrayList<>();
+
+        BatchTally.exitOnFailure(SUCCESS, exits::add);
+
+        assertEquals(List.of(), exits, "System.exit is not called, so exit code 0 is the default");
     }
 
     @Test

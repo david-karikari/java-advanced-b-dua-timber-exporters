@@ -7,6 +7,7 @@ import com.amalitech.duatimber.model.ManifestException;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.function.IntConsumer;
 
 /**
  * Dua Timber Exporters daily manifest tally. Reads the port's manifest files, one per vessel,
@@ -31,9 +32,17 @@ public final class BatchTally {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        int exitCode = run(args, DATA);
+        exitOnFailure(run(args, DATA), System::exit);
+    }
+
+    /**
+     * Ends the process with {@code exitCode} if the command failed. On success it does nothing, so
+     * the process ends normally with code 0. {@code main} passes {@code System::exit}; tests pass
+     * an action that records the code, so they can check both paths without stopping the JVM.
+     */
+    static void exitOnFailure(int exitCode, IntConsumer exit) {
         if (exitCode != SUCCESS_EXIT_CODE) {
-            System.exit(exitCode);
+            exit.accept(exitCode);
         }
     }
 
