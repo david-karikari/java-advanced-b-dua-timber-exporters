@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The command line: which command runs, what it prints, and the exit code it returns. */
 class BatchTallyTest {
@@ -19,6 +20,8 @@ class BatchTallyTest {
     private static final int SUCCESS = 0;
     private static final int FAILURE = 1;
     private static final int USAGE_ERROR = 2;
+    private static final String USAGE =
+            "Usage: BatchTally [run | stress [runs] [threads] | generate]";
     private static final String HEAVY_IS_NOT_A_WEIGHT =
             "weight \"heavy\" is not a whole number of kilograms";
     private static final List<String> SAMPLE_REPORT = List.of(
@@ -43,12 +46,28 @@ class BatchTallyTest {
     }
 
     @Test
-    void noCommandAndUnknownCommandBothPrintTheReport() throws Exception {
+    void noCommandPrintsTheReport() throws Exception {
         try (ConsoleCapture console = new ConsoleCapture()) {
-            BatchTally.run(new String[] {}, SAMPLE_DATA);
-            BatchTally.run(new String[] {"report"}, SAMPLE_DATA);
+            int exitCode = BatchTally.run(new String[] {}, SAMPLE_DATA);
 
-            assertEquals(2 * SAMPLE_REPORT.size(), console.out().lines().count());
+            assertAll(
+                    () -> assertEquals(SUCCESS, exitCode),
+                    () -> assertEquals(SAMPLE_REPORT, console.out().lines().toList()));
+        }
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is not a command")
+    @ValueSource(strings = {"report", "strss", "RUN"})
+    void unknownCommandIsAUsageErrorAndRunsNothing(String command) throws Exception {
+        try (ConsoleCapture console = new ConsoleCapture()) {
+            int exitCode = BatchTally.run(new String[] {command}, SAMPLE_DATA);
+
+            assertAll(
+                    () -> assertEquals(USAGE_ERROR, exitCode),
+                    () -> assertEquals("", console.out(), "nothing was run"),
+                    () -> assertEquals(List.of(
+                            "Invalid arguments: unknown command \"" + command + "\".",
+                            USAGE), console.err().lines().toList()));
         }
     }
 
@@ -186,7 +205,7 @@ class BatchTallyTest {
                             "Invalid arguments: " + argument
                                     + " must be a whole number of at least 1, but was \""
                                     + value + "\".",
-                            "Usage: BatchTally [run | stress [runs] [threads] | generate]"),
+                            USAGE),
                             console.err().lines().toList()));
         }
     }
