@@ -1,0 +1,22 @@
+$ java -cp target/classes;target/probe RaceProbe 300 16
+single-thread reference: 150 vessels, 251 overweight, 251 flags
+run 0: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 31, overweight counter 232, flags 203 (null 0), worker crashed
+run 1: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 21, overweight counter 240, flags 220 (null 0), worker crashed
+run 2: map entries 130, distinct vessels 126, duplicate keys 4, missing vessels 24, undercounted entries 30, overweight counter 241, flags 218 (null 0), worker crashed
+run 3: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 5, overweight counter 251, flags 241 (null 0), NO crash
+run 4: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 4, overweight counter 251, flags 232 (null 0), NO crash
+run 5: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 5, overweight counter 251, flags 242 (null 0), NO crash
+run 6: map entries 67, distinct vessels 67, duplicate keys 0, missing vessels 83, undercounted entries 2, overweight counter 251, flags 237 (null 0), NO crash
+run 7: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 4, overweight counter 251, flags 238 (null 0), NO crash
+run 8: map entries 111, distinct vessels 111, duplicate keys 0, missing vessels 39, undercounted entries 2, overweight counter 251, flags 242 (null 0), NO crash
+run 9: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 6, overweight counter 251, flags 238 (null 0), NO crash
+run 10: map entries 138, distinct vessels 138, duplicate keys 0, missing vessels 12, undercounted entries 1, overweight counter 250, flags 238 (null 0), NO crash
+run 11: map entries 150, distinct vessels 150, duplicate keys 0, missing vessels 0, undercounted entries 0, overweight counter 251, flags 234 (null 0), NO crash
+--- 300 runs on 16 threads
+runs with duplicate vessel keys in the HashMap : 5
+runs with a vessel missing from the HashMap    : 33
+runs with a vessel total below its true total  : 279
+runs where the overweight counter lost updates : 43 (33 of them with no crash)
+runs with fewer real flags than expected       : 299
+runs with a null element in the warnings list  : 7
+runs wrong in some way with NO worker crash    : 290

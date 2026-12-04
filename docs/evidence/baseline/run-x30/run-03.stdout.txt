@@ -1,0 +1,8 @@
+153 vessels loaded, 180253024 kg in total.
+243 containers over their legal limit, for example:
+  Overweight: DUA004-32 on VESSEL_004, 26495 kg (export limit 26000)
+  Overweight: DUA005-26 on VESSEL_005, 26374 kg (export limit 26000)
+  Overweight: DUA003-48 on VESSEL_003, 26496 kg (export limit 26000)
+  Overweight: DUA001-23 on VESSEL_001, 26334 kg (export limit 26000)
+  Overweight: DUA008-03 on VESSEL_008, 26528 kg (export limit 26000)
+exit=0

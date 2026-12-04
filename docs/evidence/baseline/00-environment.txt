@@ -1,0 +1,9 @@
+# Environment
+openjdk version "25.0.5.0.2" 2026-10-22 LTS
+OpenJDK Runtime Environment Microsoft-15780179 (build 25.0.5.0.2+1-LTS)
+OpenJDK 64-Bit Server VM Microsoft-15780179 (build 25.0.5.0.2+1-LTS, mixed mode, sharing)
+javac flags: --release 21
+OS: Windows 11 (Git Bash, MINGW64 x86_64)
+CPU cores: 8
+Commit: 1db782c
+2026-12-03T13:27:52+00:00

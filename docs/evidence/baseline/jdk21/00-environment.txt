@@ -1,0 +1,9 @@
+# Environment
+openjdk version "21" 2023-09-19
+OpenJDK Runtime Environment (build 21+35-2513)
+OpenJDK 64-Bit Server VM (build 21+35-2513, mixed mode, sharing)
+Compiled with: javac (JDK 21) -d target/classes src/main/java/BatchTally.java
+OS: Windows 11 (Git Bash, MINGW64 x86_64)
+CPU cores: 8
+Source: original BatchTally.java from commit 1db782c (unchanged at 1a56fb0)
+2026-12-03T13:51:52+00:00
