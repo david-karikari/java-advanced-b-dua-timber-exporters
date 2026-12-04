@@ -1,4 +1,4 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.cli;
 
 /**
  * The parsed command line: which command to run and, for {@code stress}, how many runs on how many
@@ -8,7 +8,7 @@ package com.amalitech.duatimber;
  * @param stressRuns how many times {@code stress} tallies the data
  * @param stressThreads how many threads each stress run uses
  */
-record CommandLine(Command command, int stressRuns, int stressThreads) {
+public record CommandLine(Command command, int stressRuns, int stressThreads) {
 
     private static final Argument STRESS_RUNS = new Argument(1, "runs", 200);
     private static final Argument STRESS_THREADS = new Argument(2, "threads", 16);
@@ -17,7 +17,7 @@ record CommandLine(Command command, int stressRuns, int stressThreads) {
      * Parses the program's arguments. Only {@code stress} reads the numbers after the command;
      * the other commands ignore any further arguments, as the original program did.
      */
-    static CommandLine parse(String[] args) throws UsageException {
+    public static CommandLine parse(String[] args) throws UsageException {
         Command command = args.length > 0 ? Command.named(args[0]) : Command.RUN;
         if (command != Command.STRESS) {
             return new CommandLine(command, STRESS_RUNS.defaultValue(),

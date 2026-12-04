@@ -1,5 +1,7 @@
 package com.amalitech.duatimber;
 
+import com.amalitech.duatimber.cli.CommandLine;
+import com.amalitech.duatimber.cli.UsageException;
 import com.amalitech.duatimber.model.CauseChain;
 import com.amalitech.duatimber.model.ManifestException;
 import java.io.IOException;

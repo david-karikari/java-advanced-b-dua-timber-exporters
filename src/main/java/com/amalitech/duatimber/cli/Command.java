@@ -1,4 +1,4 @@
-package com.amalitech.duatimber;
+package com.amalitech.duatimber.cli;
 
 import com.amalitech.duatimber.tally.BatchTallier;
 import com.amalitech.duatimber.tally.ManifestReader;
@@ -12,10 +12,10 @@ import java.nio.file.Path;
  * The commands the program accepts. Each constant holds the word that selects it, the label put in
  * front of its failures, and what it does, so a new command cannot be added without all three.
  */
-enum Command {
+public enum Command {
     RUN("run", "Tally failed: ") {
         @Override
-        void execute(CommandLine commandLine, Path dataFolder)
+        public void execute(CommandLine commandLine, Path dataFolder)
                 throws IOException, InterruptedException {
             BatchTallier tallier = new BatchTallier(new ManifestReader(), REPORT_THREADS);
             System.out.print(new TallyReport().format(tallier.tally(dataFolder)));
@@ -23,7 +23,7 @@ enum Command {
     },
     STRESS("stress", "Stress test failed: ") {
         @Override
-        void execute(CommandLine commandLine, Path dataFolder)
+        public void execute(CommandLine commandLine, Path dataFolder)
                 throws IOException, InterruptedException {
             new StressHarness(dataFolder)
                     .run(commandLine.stressRuns(), commandLine.stressThreads());
@@ -31,7 +31,7 @@ enum Command {
     },
     GENERATE("generate", "Generate failed: ") {
         @Override
-        void execute(CommandLine commandLine, Path dataFolder) throws IOException {
+        public void execute(CommandLine commandLine, Path dataFolder) throws IOException {
             new DataGenerator(dataFolder).generate();
         }
     };
@@ -56,11 +56,11 @@ enum Command {
         throw new UsageException("unknown command \"" + word + "\".", null);
     }
 
-    String failureLabel() {
+    public String failureLabel() {
         return failureLabel;
     }
 
     /** Does this command's work on the manifests in {@code dataFolder}. */
-    abstract void execute(CommandLine commandLine, Path dataFolder)
+    public abstract void execute(CommandLine commandLine, Path dataFolder)
             throws IOException, InterruptedException;
 }
