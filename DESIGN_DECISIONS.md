@@ -25,7 +25,7 @@ defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 | 2 | Failure policy | **The whole tally fails:** no report, an error naming the file and cause, non-zero exit code | A partial report with a list of failed files | D5, D6 |
 | 3 | Example warnings | **Manifest order:** file names sorted case-sensitively, then line order | Unspecified order; heaviest first | Deterministic output |
 | 4 | Consignment rules | **`enum ConsignmentType`** holding the limit and label | Sealed interface with records; interface with a registry map | D8 |
-| 5 | Structure | **Package `com.amalitech.duatimber`, one small class per file** | Keeping a default-package launcher | Single responsibility |
+| 5 | Structure | **`com.amalitech.duatimber` for the command line, with `model`, `tally` and `tools` packages below it; one small class per file** | Keeping a default-package launcher; one package for everything | Single responsibility |
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
 | 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | Measured test coverage |
 | 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | Testability of D5 |
@@ -35,10 +35,12 @@ defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 
 ```mermaid
 flowchart LR
-    CLI["BatchTally<br/>main: run / stress / generate"] --> T["BatchTallier"]
-    CLI --> R["TallyReport"]
-    CLI --> S["StressHarness"]
-    CLI --> G["DataGenerator"]
+    CLI["BatchTally<br/>main, exit code"] --> CL["CommandLine<br/>parses the arguments"]
+    CLI --> C["Command<br/>run / stress / generate"]
+    C --> T["BatchTallier"]
+    C --> R["TallyReport"]
+    C --> S["StressHarness"]
+    C --> G["DataGenerator"]
     S --> T
     T -- "one Callable per file<br/>(fixed pool, N threads)" --> MS["ManifestSource (interface)"]
     M["ManifestReader"] -. implements .-> MS
@@ -52,7 +54,10 @@ flowchart LR
 
 | Class | Single responsibility |
 |---|---|
-| `BatchTally` | Entry point. `run(args, dataFolder)` checks the arguments, dispatches `run`, `stress` and `generate`, and returns the exit code: 0, 1 when the data or files are at fault, 2 when the arguments are invalid. `main` only calls it and exits with a non-zero code, so everything except that one `System.exit` line can be tested. |
+| `BatchTally` | Entry point. `run(args, dataFolder)` has the arguments parsed, runs the chosen command, and turns the outcome into the exit code: 0, 1 when the data or files are at fault, 2 when the arguments are invalid. `main` only calls it and exits with a non-zero code, so everything except that one `System.exit` line can be tested. |
+| `Command` | An `enum` of the commands. Each constant holds the word that selects it, the label put in front of its failures, and its action, so a new command cannot be added without all three. An unknown word is a usage error. |
+| `CommandLine` | An immutable `record` of the parsed arguments: the command and, for `stress`, the runs and threads (each a whole number of at least 1). Parsing finishes before any work starts. |
+| `UsageException` | A checked exception for invalid arguments. It is never printed with a stack trace, because there is nothing to debug. |
 | `CauseChain` | Prints why something failed as one line per cause (type and message), without stack frames. Used by `BatchTally` and `StressHarness`. |
 | `BatchTallier` | Runs one task per manifest on a fixed thread pool, waits for **every** result, merges them in file order, and propagates the first failure with its file as context. Depends only on `ManifestSource`. |
 | `ManifestSource` | An interface with a single method, `ManifestTally read(Path file)`: "turn one manifest into its tally". It is the abstraction `BatchTallier` depends on. |
@@ -144,8 +149,8 @@ presented as complete.
   Every cause's type and message are kept, which is what an operator needs to find the file and line;
   the JVM's stack frames are not. A programming error (any other exception) still ends the program
   with its full stack trace, because that is what a developer needs.
-- Invalid arguments (`stress many`, `stress 1 0`) are a **usage error**: the problem and a usage line,
-  no stack trace, exit **code 2**. Nothing is run.
+- Invalid arguments (an unknown command such as `strss`, `stress many`, `stress 1 0`) are a **usage
+  error**: the problem and a usage line, no stack trace, exit **code 2**. Nothing is run.
 
 **Behaviour change on invalid input only (deliberate).** Records that the original silently skipped
 (an unknown type such as `TRANSHIPMENT` or `EXPORT ` with a trailing space), or that crashed a worker
@@ -240,10 +245,23 @@ records, and the compiler cannot force that. It is test-data tooling, not the ta
 
 ## 5. Structure
 
-- Package `com.amalitech.duatimber` (reversed domain, lower case), one top-level class per
-  file, no wildcard imports, and braces on every block.
+- Packages under `com.amalitech.duatimber` (reversed domain, lower case), one top-level class per
+  file, no wildcard imports, and braces on every block:
+
+  | Package | Holds | Depends on |
+  |---|---|---|
+  | `com.amalitech.duatimber` | The command line: `BatchTally`, `Command`, `CommandLine`, `UsageException` | all three below |
+  | `.model` | The domain: `ConsignmentType`, `ManifestRecord`, `ManifestTally`, `ManifestException`, `CauseChain` | nothing |
+  | `.tally` | The processing: `BatchTallier`, `ManifestSource`, `ManifestReader`, `TallyReport` | `model` |
+  | `.tools` | Checking the tally: `StressHarness`, `DataGenerator` | `model`, `tally` |
+
+  Dependencies point one way only, so there is no package cycle. `CauseChain` sits in `model`
+  beside `ManifestException`, because both `BatchTally` and `StressHarness` use it; in the command-line
+  package it would make `tools` depend back on it.
 - Command-line usage keeps the same modes and arguments under the new class name:
   `java -cp target/classes com.amalitech.duatimber.BatchTally run | stress [runs] [threads] | generate`.
+  One deliberate difference: the original treated any word it did not know as `run`, so a mistyped
+  command printed the report and exited 0. It is now a usage error with exit code 2.
 - The original single file is removed from the working tree. It stays in the history at
   `git show 1db782c:src/main/java/BatchTally.java`.
 
@@ -267,11 +285,11 @@ stress evidence. The code is not expected to meet SOLID until step 6.
 
 | Principle | How the design meets it |
 |---|---|
-| **S**ingle responsibility | Each class has one reason to change: the weight rules (`ConsignmentType`), parsing a line (`ManifestRecord`), reading a file (`ManifestReader`), concurrency and merging (`BatchTallier`), report text (`TallyReport`), the stress harness and the data generator. The original single class had all of these. |
-| **O**pen-closed | `BatchTallier`, `ManifestReader`, `ManifestRecord` and `TallyReport` do not change when a consignment type is added. The one edit is a new `ConsignmentType` constant, which the compiler checks. A class per type would also need a registry to map `TRANSHIPMENT` to the class, and a forgotten registration would be caught only at runtime (decision 4). |
+| **S**ingle responsibility | Each class has one reason to change: the weight rules (`ConsignmentType`), parsing a line (`ManifestRecord`), reading a file (`ManifestReader`), concurrency and merging (`BatchTallier`), report text (`TallyReport`), the stress harness and the data generator. On the command line, parsing the arguments (`CommandLine`), what each command does (`Command`) and the exit code (`BatchTally`) are also separate. The original single class had all of these. |
+| **O**pen-closed | `BatchTallier`, `ManifestReader`, `ManifestRecord` and `TallyReport` do not change when a consignment type is added. The one edit is a new `ConsignmentType` constant, which the compiler checks. A class per type would also need a registry to map `TRANSHIPMENT` to the class, and a forgotten registration would be caught only at runtime (decision 4). Likewise, a new command is one `Command` constant, and the compiler requires its word, failure label and action. |
 | **L**iskov substitution | Composition over inheritance: no class hierarchies. The only subclass, the reader that counts closes, overrides `close()` and calls `super.close()`, so it keeps `BufferedReader`'s contract. Every `ManifestSource` implementation must return a complete tally or throw. None may return partial results. |
 | **I**nterface segregation | `ManifestSource` has the single method its client needs. No class implements methods it does not use. |
-| **D**ependency inversion | `BatchTallier` (high-level policy: concurrency, completeness, merging) depends on the `ManifestSource` abstraction. `ManifestReader` (low-level detail: files and I/O) implements it, and is passed in by `BatchTally.main` through `BatchTallier`'s constructor. Tests pass in fake sources, for example one that fails on a chosen file, to prove failure propagation (D5) without broken files on disk. |
+| **D**ependency inversion | `BatchTallier` (high-level policy: concurrency, completeness, merging) depends on the `ManifestSource` abstraction. `ManifestReader` (low-level detail: files and I/O) implements it, and is passed in by the `run` command (`Command.RUN`) through `BatchTallier`'s constructor. Tests pass in fake sources, for example one that fails on a chosen file, to prove failure propagation (D5) without broken files on disk. |
 
 ## 8. Testing approach
 
@@ -291,7 +309,7 @@ stress evidence. The code is not expected to meet SOLID until step 6.
   `EXPECTED.txt` are unchanged from the starter, and the rule tests use literal limits, so a wrong rule
   is still caught.
 
-Result: 77 tests, 99.6% line and 98.6% branch coverage. Details in
+Result: 80 tests, 99.6% line and 98.6% branch coverage. Details in
 [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
 ## 9. The improvement: a coverage gate
@@ -344,3 +362,5 @@ Fixes came before restructuring, so each fix's effect shows up on its own in the
 | Review: edge-case tests | `997e4c4` | Empty file, CRLF, blank line and trailing comma recorded as tests |
 | Review: tidy-ups | `ed22bfa`, `9c7dd3c` | No flag argument in the harness; `EXPECTED.txt` named once; manifests sorted by file name, case-sensitively |
 | Review: clearer failures | `4b9f0dc`, `6bb84f2` | Usage errors exit 2; failures print one line per cause; the harness explains its first failure |
+| Packages | `39c8d65` | Classes split into `model`, `tally` and `tools`; report and stress output identical |
+| Command line | `44f517d` | `Command` and `CommandLine` take the dispatch and parsing out of `BatchTally`; an unknown command is a usage error (red test first) |

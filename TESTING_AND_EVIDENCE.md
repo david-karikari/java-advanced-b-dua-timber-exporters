@@ -12,7 +12,11 @@ it was repeated on JDK 21 so before and after use the same JVM.
 251 overweight flags.
 
 **Versions compared:** "before" is the original program (`1db782c`). "After" is the final code
-(`6bb84f2`), measured in one session after the last code change.
+(`6bb84f2`), measured in one session after the last code change. Two later commits only restructured
+the code: classes moved into packages (`39c8d65`), and the command line was split into `Command` and
+`CommandLine`, making an unknown command a usage error (`44f517d`). After each, the full build
+passed, `run` printed the identical report, and `stress 200 16` gave 0 wrong runs with every reader
+closed; the other measurements below were not repeated.
 
 ## 1. Before and after under load
 
@@ -93,6 +97,7 @@ copies.
 | Unknown type `TRANSHIPMENT` | Record silently left out of totals and checks | Fails naming the file, line, type and valid types (unit test) |
 | No `data/` folder | `NoSuchFileException` stack trace, exit 1 | `Tally failed: file or folder not found: data`, exit 1 |
 | `stress many`, `stress 1 0` | Stack trace, exit 1 | The problem and a usage line, exit 2, nothing run |
+| Mistyped command `strss` | Report printed, exit 0 | `Invalid arguments: unknown command "strss".` and a usage line, exit 2, nothing run |
 
 The malformed-weight case, as printed on standard error:
 
@@ -124,13 +129,15 @@ Run on the same broken data, the stress harness now says why its runs failed:
    `ArrayIndexOutOfBoundsException`), then the fix (`1e86a0f`).
 5. **After a code review:** the new file-ordering test failed against the old `sort(null)` before it
    passed with the explicit comparator (`9c7dd3c`).
+6. **Unknown commands:** the test expecting `strss`, `report` and `RUN` to be usage errors failed
+   against the old code, which printed the report, before it passed (`44f517d`).
 
-Every commit after the coverage gate (`997e4c4` to `6bb84f2`) was also built on its own from a clean
+Every commit after the coverage gate (`997e4c4` to `44f517d`) was also built on its own from a clean
 copy: each one compiles, passes all its tests and meets the coverage gate.
 
 ## 6. The test suite
 
-77 tests, all passing (`./mvnw verify`).
+80 tests, all passing (`./mvnw verify`).
 
 | Test class | Tests | What it proves |
 |---|---:|---|
@@ -143,7 +150,7 @@ copy: each one compiles, passes all its tests and meets the coverage gate.
 | `TallyReportTest` | 3 | Exact report text with 0, 5 and 7 flags |
 | `StressHarnessTest` | 7 | Correct, wrong (each figure separately) and crashed runs; at most 10 run lines; the first failure and its causes, printed once |
 | `DataGeneratorTest` | 3 | Generates the known answer; replaces old manifests; creates the folder |
-| `BatchTallyTest` | 15 | Every command, the exact report, exit codes 0, 1 and 2, argument defaults, the exact error lines for a bad manifest, a missing folder, a missing `EXPECTED.txt`, a failed `generate` and five invalid arguments |
+| `BatchTallyTest` | 18 | Every command, the exact report, exit codes 0, 1 and 2, argument defaults, three unknown commands rejected, the exact error lines for a bad manifest, a missing folder, a missing `EXPECTED.txt`, a failed `generate` and five invalid arguments |
 
 The sample data has no domestic overweight container and no weight exactly at a limit
 ([DIAGNOSIS.md](DIAGNOSIS.md), observation 10), so `ConsignmentTypeTest` and `ManifestRecordTest` cover
@@ -188,7 +195,7 @@ JaCoCo, measured by `./mvnw verify` (report in `target/site/jacoco/index.html`):
 |---|---:|
 | Lines | 99.6% |
 | Branches | 98.6% |
-| Instructions | 99.8% |
+| Instructions | 99.9% |
 
 Every class is fully covered except one line of `BatchTally.main`: `System.exit(exitCode)` for a
 failed run. Running it inside a test would stop the test JVM. Its logic is covered through
@@ -206,7 +213,7 @@ fails if line or branch coverage falls below 98% (`coverage.line.minimum`,
 | `DataGeneratorTest` and `StressHarnessTest` skipped | 53 pass | lines 0.92 and branches 0.78, below 0.98, failure |
 
 The third row is the case the gate exists for: every remaining test passed, yet the build stopped
-because code had become untested. The final build (77 tests) meets the gate.
+because code had become untested. The final build (80 tests) meets the gate.
 
 ## How to reproduce
 

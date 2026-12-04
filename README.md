@@ -23,7 +23,8 @@ containers and 251 flags.
 | `run` 30 times | 30 different reports; up to 169 vessels from 150 files | 30 byte-identical, correct reports |
 | Malformed or unreadable manifest | Report printed anyway, exit code 0 | No report; error names file and line, then one line per cause; exit code 1 |
 | Unknown consignment type (`TRANSHIPMENT`) | Record silently dropped | Tally fails, listing the valid types |
-| Automated tests | none | 77, line coverage 99.6%, branch 98.6%, gated at 98% |
+| Mistyped command (`strss`) | Report printed, exit code 0 | Usage error naming the word; nothing run; exit code 2 |
+| Automated tests | none | 80, line coverage 99.6%, branch 98.6%, gated at 98% |
 
 Details and raw output: [TESTING_AND_EVIDENCE.md](TESTING_AND_EVIDENCE.md).
 
@@ -43,7 +44,7 @@ need to be installed. Run every command from the repository root, because the pr
 relative to it.
 
 ```bash
-# build, run the 77 tests, write the coverage report and apply the 98% coverage gate
+# build, run the 80 tests, write the coverage report and apply the 98% coverage gate
 # (Windows CMD or PowerShell: mvnw.cmd instead of ./mvnw)
 ./mvnw verify
 
@@ -60,8 +61,8 @@ java -cp target/classes com.amalitech.duatimber.BatchTally generate
 
 Every command exits with code 0 on success. It exits with 1 when the work fails, for example when
 `data/` is missing or a manifest cannot be read or parsed; the error names the file and lists each
-cause on its own line. It exits with 2 when the arguments are invalid, such as `stress 0` or
-`stress ten`, and prints the usage line before doing any work.
+cause on its own line. It exits with 2 when the arguments are invalid, such as an unknown command
+(`strss`, `RUN`), `stress 0` or `stress ten`, and prints the usage line before doing any work.
 
 **IntelliJ IDEA:** open the folder as a Maven project and set the project SDK to JDK 21. Run
 `BatchTally` with the program argument `run`, `stress` or `generate`; the working directory must be
@@ -72,7 +73,10 @@ buttons. The coverage report is at `target/site/jacoco/index.html`.
 
 ```
 src/main/java/com/amalitech/duatimber/
-  BatchTally            command line: run, stress, generate; argument checks; exit code
+  BatchTally            entry point: runs the chosen command and returns the exit code
+  Command               run, stress, generate: each one's word, failure label and action
+  CommandLine           parses the arguments before any work starts
+  UsageException        the arguments are invalid (exit code 2)
   model/                the domain: what a manifest holds and what a tally is
     ConsignmentType     the weight rules: the only place limits live
     ManifestRecord      one manifest line: parse, validate, flag text
