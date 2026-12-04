@@ -74,9 +74,10 @@ buttons. The coverage report is at `target/site/jacoco/index.html`.
 ```
 src/main/java/com/amalitech/duatimber/
   BatchTally            entry point: runs the chosen command and returns the exit code
-  Command               run, stress, generate: each one's word, failure label and action
-  CommandLine           parses the arguments before any work starts
-  UsageException        the arguments are invalid (exit code 2)
+  cli/                  the command line
+    Command             run, stress, generate: each one's word, failure label and action
+    CommandLine         parses the arguments before any work starts
+    UsageException      the arguments are invalid (exit code 2)
   model/                the domain: what a manifest holds and what a tally is
     ConsignmentType     the weight rules: the only place limits live
     ManifestRecord      one manifest line: parse, validate, flag text

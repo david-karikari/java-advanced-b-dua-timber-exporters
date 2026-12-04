@@ -25,7 +25,7 @@ defects from [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md) (D1 to D8).
 | 2 | Failure policy | **The whole tally fails:** no report, an error naming the file and cause, non-zero exit code | A partial report with a list of failed files | D5, D6 |
 | 3 | Example warnings | **Manifest order:** file names sorted case-sensitively, then line order | Unspecified order; heaviest first | Deterministic output |
 | 4 | Consignment rules | **`enum ConsignmentType`** holding the limit and label | Sealed interface with records; interface with a registry map | D8 |
-| 5 | Structure | **`com.amalitech.duatimber` for the command line, with `model`, `tally` and `tools` packages below it; one small class per file** | Keeping a default-package launcher; one package for everything | Single responsibility |
+| 5 | Structure | **`com.amalitech.duatimber` for the entry point, with `cli`, `model`, `tally` and `tools` packages below it; one small class per file** | Keeping a default-package launcher; one package for everything | Single responsibility |
 | 6 | Stress harness | **Count an exception thrown by a run as a crashed, wrong run**; checks and output unchanged | Leaving the harness untouched | Honest evidence |
 | 7 | Tests and coverage | **Maven with the Maven Wrapper, JUnit 5, JaCoCo** | `javac` with standalone jars | Measured test coverage |
 | 8 | Dependency inversion | **`BatchTallier` depends on a `ManifestSource` interface**, with the file reader passed into its constructor | `BatchTallier` creating a concrete reader itself | Testability of D5 |
@@ -250,7 +250,8 @@ records, and the compiler cannot force that. It is test-data tooling, not the ta
 
   | Package | Holds | Depends on |
   |---|---|---|
-  | `com.amalitech.duatimber` | The command line: `BatchTally`, `Command`, `CommandLine`, `UsageException` | all three below |
+  | `com.amalitech.duatimber` | The entry point, `BatchTally`, kept here so the run command stays short | `cli`, `model` |
+  | `.cli` | The command line: `Command`, `CommandLine`, `UsageException` | `model`, `tally`, `tools` |
   | `.model` | The domain: `ConsignmentType`, `ManifestRecord`, `ManifestTally`, `ManifestException`, `CauseChain` | nothing |
   | `.tally` | The processing: `BatchTallier`, `ManifestSource`, `ManifestReader`, `TallyReport` | `model` |
   | `.tools` | Checking the tally: `StressHarness`, `DataGenerator` | `model`, `tally` |
@@ -364,3 +365,4 @@ Fixes came before restructuring, so each fix's effect shows up on its own in the
 | Review: clearer failures | `4b9f0dc`, `6bb84f2` | Usage errors exit 2; failures print one line per cause; the harness explains its first failure |
 | Packages | `39c8d65` | Classes split into `model`, `tally` and `tools`; report and stress output identical |
 | Command line | `44f517d` | `Command` and `CommandLine` take the dispatch and parsing out of `BatchTally`; an unknown command is a usage error (red test first) |
+| `cli` package | `1339495` | `Command`, `CommandLine` and `UsageException` moved into `cli`; `BatchTally` stays in the root package |
